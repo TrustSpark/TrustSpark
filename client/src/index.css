@@ -7,16 +7,16 @@
 :root {
   /* HSL format for space-separated values */
   
-  /* Primary: Vibrant Coral (Spark) */
-  --primary: 354 85% 65%;
+  /* Primary: Deep Blue (Trust) */
+  --primary: 221 83% 23%;
   --primary-foreground: 0 0% 100%;
 
-  /* Secondary: Trust Teal (Trust) */
-  --secondary: 175 65% 45%;
+  /* Secondary: Warm Orange (Spark) */
+  --secondary: 15 85% 55%;
   --secondary-foreground: 0 0% 100%;
 
   /* Backgrounds */
-  --background: 240 10% 98%;
+  --background: 0 0% 100%;
   --foreground: 222 47% 11%;
   
   /* Cards & UI */
@@ -26,17 +26,17 @@
   --popover-foreground: 222 47% 11%;
 
   /* Muted/Accents */
-  --muted: 240 5% 96%;
+  --muted: 210 40% 96%;
   --muted-foreground: 215 16% 47%;
-  --accent: 354 85% 96%; /* Very light coral */
-  --accent-foreground: 354 85% 45%;
+  --accent: 15 85% 96%; /* Very light orange */
+  --accent-foreground: 15 85% 45%;
 
   /* States */
   --destructive: 0 84% 60%;
   --destructive-foreground: 210 40% 98%;
   --border: 214 32% 91%;
   --input: 214 32% 91%;
-  --ring: 354 85% 65%;
+  --ring: 221 83% 23%;
   
   --radius: 1rem;
 
