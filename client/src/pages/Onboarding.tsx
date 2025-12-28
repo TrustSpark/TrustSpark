@@ -48,7 +48,7 @@ export default function Onboarding() {
 
   const onSubmit = (data: FormData) => {
     createProfile.mutate(data, {
-      onSuccess: () => setLocation("/feed"),
+      onSuccess: () => setLocation("/matches"),
     });
   };
 

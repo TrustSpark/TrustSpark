@@ -47,9 +47,9 @@ function ProtectedRoute({ component: Component, path }: { component: React.Compo
     return null;
   }
 
-  // If user HAS profile and tries to go to onboarding, send to feed
+  // If user HAS profile and tries to go to onboarding, send to matches
   if (isAuthenticated && profile && path === "/onboarding") {
-    setLocation("/feed");
+    setLocation("/matches");
     return null;
   }
 
