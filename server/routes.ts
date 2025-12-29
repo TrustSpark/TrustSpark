@@ -14,7 +14,6 @@ export async function registerRoutes(
   await setupAuth(app);
   registerAuthRoutes(app);
   registerChatRoutes(app);
-  registerImageRoutes(app);
 
   // AI Assistant Special Routes
   app.get("/api/ai-assistant", async (req, res) => {
