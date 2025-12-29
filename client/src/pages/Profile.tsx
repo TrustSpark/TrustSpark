@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User, Save, X, Check, Camera, Upload, Loader2, Mic, Play, Pause, Trash2 } from "lucide-react";
+import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User, Save, X, Check, Camera, Upload, Loader2, Mic, Play, Pause, Trash2, Share2, Users, Copy } from "lucide-react";
 import { auth, db, storage } from "@/lib/firebase";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
@@ -295,6 +295,32 @@ export default function Profile() {
       title: "Voice Intro Removed",
       description: "Your voice introduction has been removed.",
     });
+  };
+
+  const handleShareProfile = async () => {
+    console.log("[SHARE] ===================");
+    console.log("[SHARE] Generating shareable profile link");
+    
+    const userId = localStorage.getItem("temp_user_id") || "user";
+    const shareableLink = `${window.location.origin}/profile/view/${userId}?vetted=true`;
+    
+    console.log("[SHARE] Link:", shareableLink);
+    
+    try {
+      await navigator.clipboard.writeText(shareableLink);
+      console.log("[SHARE] Link copied to clipboard");
+      
+      toast({
+        title: "Profile Link Copied!",
+        description: "Share this link with friends to get their feedback on your profile. Friend-vetted profiles get more matches!",
+      });
+    } catch (err) {
+      console.error("[SHARE] Clipboard failed:", err);
+      toast({
+        title: "Share Your Profile",
+        description: `Your shareable link: ${shareableLink}`,
+      });
+    }
   };
 
   const handleVerify = async () => {
@@ -925,6 +951,32 @@ export default function Profile() {
                 </CardContent>
               </Card>
             )}
+
+            <Card className="border-blue-500/20 bg-blue-500/5">
+              <CardContent className="pt-6">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <h3 className="font-bold text-blue-600 dark:text-blue-400 flex items-center gap-2">
+                      <Users className="h-5 w-5" />
+                      Friend-Vetted Mode
+                    </h3>
+                    <p className="text-sm text-blue-600/80 dark:text-blue-400/80 mt-1">
+                      Share your profile with friends for feedback. Vetted profiles are more trustworthy!
+                    </p>
+                  </div>
+                  <Button 
+                    size="sm"
+                    variant="outline"
+                    className="border-blue-500/30 text-blue-600 dark:text-blue-400"
+                    onClick={handleShareProfile}
+                    data-testid="button-share-profile"
+                  >
+                    <Share2 className="h-4 w-4 mr-2" />
+                    Share Link
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
           </>
         )}
 
