@@ -106,29 +106,55 @@ const ALL_PROFILES: DuelProfile[] = [
   },
   {
     id: 7,
-    name: "Alex Rivera",
+    name: "Olivia Martinez",
     age: 25,
-    location: "San Francisco, CA",
-    bio: "Non-binary artist and musician. Creating inclusive spaces through art.",
-    interests: ["Art", "Music", "Activism", "Coffee"],
-    values: ["Creativity", "Empathy", "Honesty"],
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=alex707",
+    location: "San Diego, CA",
+    bio: "Beach lover and marine biologist. Saving the oceans one dive at a time.",
+    interests: ["Diving", "Travel", "Science", "Photography"],
+    values: ["Sustainability", "Curiosity", "Honesty"],
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=olivia707",
     country: "United States",
     languages: ["English", "Spanish"],
-    gender: "nonbinary"
+    gender: "women"
   },
   {
     id: 8,
-    name: "Jordan Lee",
+    name: "Ryan Mitchell",
     age: 30,
-    location: "Oakland, CA",
-    bio: "They/them. Tech worker by day, DJ by night. Always learning.",
-    interests: ["Music", "Tech", "Gaming", "Travel"],
-    values: ["Adventure", "Growth", "Sustainability"],
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=jordan808",
+    location: "Portland, OR",
+    bio: "Craft beer enthusiast and weekend hiker. Dog dad to a golden retriever.",
+    interests: ["Hiking", "Craft Beer", "Dogs", "Music"],
+    values: ["Adventure", "Loyalty", "Humor"],
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=ryan808",
     country: "United States",
-    languages: ["English", "Korean"],
-    gender: "nonbinary"
+    languages: ["English"],
+    gender: "men"
+  },
+  {
+    id: 9,
+    name: "Sophia Williams",
+    age: 29,
+    location: "Seattle, WA",
+    bio: "UX designer who loves rainy days and good coffee. Always reading something new.",
+    interests: ["Design", "Coffee", "Reading", "Art"],
+    values: ["Creativity", "Empathy", "Growth"],
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=sophia909",
+    country: "United States",
+    languages: ["English", "German"],
+    gender: "women"
+  },
+  {
+    id: 10,
+    name: "Daniel Garcia",
+    age: 33,
+    location: "Los Angeles, CA",
+    bio: "Film producer and aspiring chef. Making movies and meals with passion.",
+    interests: ["Film", "Cooking", "Travel", "Music"],
+    values: ["Creativity", "Ambition", "Family"],
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=daniel1010",
+    country: "United States",
+    languages: ["English", "Spanish"],
+    gender: "men"
   }
 ];
 
@@ -366,7 +392,33 @@ export default function Matching() {
   const [showUndo, setShowUndo] = useState(false);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [audioRef, setAudioRef] = useState<HTMLAudioElement | null>(null);
+  const [matchesCount, setMatchesCount] = useState(0);
   const { toast } = useToast();
+
+  useEffect(() => {
+    const updateMatchesCount = () => {
+      const mutualMatches = localStorage.getItem("mutual_matches");
+      const localMatches = localStorage.getItem("local_matches");
+      const matchSet = new Set<string>();
+      
+      if (mutualMatches) {
+        try {
+          JSON.parse(mutualMatches).forEach((m: any) => matchSet.add(String(m.matchId)));
+        } catch (e) {}
+      }
+      if (localMatches) {
+        try {
+          JSON.parse(localMatches).forEach((m: any) => matchSet.add(String(m.matchId)));
+        } catch (e) {}
+      }
+      
+      setMatchesCount(matchSet.size);
+    };
+    
+    updateMatchesCount();
+    const interval = setInterval(updateMatchesCount, 2000);
+    return () => clearInterval(interval);
+  }, []);
 
   const handlePlayVoiceIntro = (url: string) => {
     if (audioRef) {
@@ -540,7 +592,7 @@ export default function Matching() {
       if (filteredProfiles.length < 2) {
         toast({
           title: "No duels available",
-          description: "Adjust preferences?",
+          description: "Adjust preferences or invite friends?",
           variant: "destructive"
         });
       }
@@ -590,7 +642,7 @@ export default function Matching() {
             if (filteredProfiles.length < 2) {
               toast({
                 title: "No duels available",
-                description: "Adjust preferences?",
+                description: "Adjust preferences or invite friends?",
                 variant: "destructive"
               });
             }
@@ -944,7 +996,7 @@ export default function Matching() {
     if (filteredProfiles.length < 2) {
       toast({
         title: "No duels available",
-        description: "Adjust preferences?",
+        description: "Adjust preferences or invite friends?",
         variant: "destructive"
       });
     } else {
@@ -995,9 +1047,15 @@ export default function Matching() {
               variant="ghost"
               size="icon"
               onClick={() => setLocation("/matches")}
+              className="relative"
               data-testid="button-matches"
             >
               <MessageCircle className="h-5 w-5" />
+              {matchesCount > 0 && (
+                <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-xs rounded-full h-5 w-5 flex items-center justify-center font-bold" data-testid="badge-matches-count">
+                  {matchesCount}
+                </span>
+              )}
             </Button>
             <Button
               variant="ghost"
@@ -1093,12 +1151,12 @@ export default function Matching() {
         ) : (
           <div className="flex flex-col items-center justify-center h-full text-center py-8">
             <Sparkles className="h-16 w-16 text-muted-foreground mb-4" />
-            <h2 className="text-xl font-bold mb-2">
+            <h2 className="text-xl font-bold mb-2" data-testid="text-no-duels-title">
               {availableProfiles.length < 2 ? "No Duels Available" : "Loading Profiles..."}
             </h2>
-            <p className="text-muted-foreground mb-6 max-w-sm">
+            <p className="text-muted-foreground mb-6 max-w-sm" data-testid="text-no-duels-desc">
               {availableProfiles.length < 2 
-                ? "You've seen all available profiles or your preferences are too narrow. Try adjusting them!" 
+                ? "Adjust preferences or invite friends to find more matches!" 
                 : "Finding your next duel pair..."}
             </p>
             <div className="flex flex-col gap-3">
@@ -1109,6 +1167,19 @@ export default function Matching() {
               <Button variant="outline" onClick={() => setLocation("/profile")} data-testid="button-adjust-prefs">
                 <User className="h-4 w-4 mr-2" />
                 Adjust Preferences
+              </Button>
+              <Button 
+                variant="secondary" 
+                onClick={() => {
+                  toast({
+                    title: "Join the Waitlist",
+                    description: "Invite friends to grow the community!",
+                  });
+                }} 
+                data-testid="button-invite-friends"
+              >
+                <Heart className="h-4 w-4 mr-2" />
+                Invite Friends
               </Button>
               <Button variant="ghost" size="sm" onClick={handleClearMatches} data-testid="button-clear-matches">
                 Reset Match History
