@@ -214,60 +214,96 @@ export default function Profile() {
 
     console.log("[PHOTO] ===================");
     console.log("[PHOTO] Uploading file:", file.name, "Size:", file.size);
+    
+    const localUrl = URL.createObjectURL(file);
+    setEditPhotoUrl(localUrl);
+    console.log("[PHOTO] Immediate local preview set");
+    
     setIsUploading(true);
 
-    try {
-      let user = auth.currentUser;
-      if (!user) {
-        try {
-          const cred = await signInAnonymously(auth);
-          user = cred.user;
-        } catch (authErr) {
-          console.error("[PHOTO] Auth error:", authErr);
-        }
-      }
+    const uploadWithTimeout = async (timeoutMs: number = 5000): Promise<string | null> => {
+      return new Promise(async (resolve) => {
+        const timeoutId = setTimeout(() => {
+          console.warn("[PHOTO] Firebase Storage timeout after", timeoutMs, "ms");
+          resolve(null);
+        }, timeoutMs);
 
-      if (user) {
-        const storageRef = ref(storage, `profile-photos/${user.uid}/${Date.now()}_${file.name}`);
-        console.log("[PHOTO] Uploading to Firebase Storage...");
-        
-        await uploadBytes(storageRef, file);
-        const downloadUrl = await getDownloadURL(storageRef);
-        
-        console.log("[PHOTO] SUCCESS: Upload complete");
-        console.log("[PHOTO] URL:", downloadUrl);
-        
-        setEditPhotoUrl(downloadUrl);
-        
         try {
+          let user = auth.currentUser;
+          if (!user) {
+            try {
+              const cred = await signInAnonymously(auth);
+              user = cred.user;
+            } catch (authErr) {
+              console.error("[PHOTO] Auth error:", authErr);
+              clearTimeout(timeoutId);
+              resolve(null);
+              return;
+            }
+          }
+
+          if (!user) {
+            clearTimeout(timeoutId);
+            resolve(null);
+            return;
+          }
+
+          const storageRef = ref(storage, `profile-photos/${user.uid}/${Date.now()}_${file.name}`);
+          console.log("[PHOTO] Uploading to Firebase Storage...");
+          
+          await uploadBytes(storageRef, file);
+          const downloadUrl = await getDownloadURL(storageRef);
+          
+          clearTimeout(timeoutId);
+          console.log("[PHOTO] SUCCESS: Upload complete");
+          console.log("[PHOTO] URL:", downloadUrl);
+          resolve(downloadUrl);
+        } catch (err: any) {
+          clearTimeout(timeoutId);
+          console.error("[PHOTO] Upload failed:", err.message || err);
+          resolve(null);
+        }
+      });
+    };
+
+    const firebaseUrl = await uploadWithTimeout(5000);
+    
+    if (firebaseUrl) {
+      setEditPhotoUrl(firebaseUrl);
+      
+      try {
+        const user = auth.currentUser;
+        if (user) {
           console.log("[FIRESTORE] Saving photo URL immediately...");
           const docRef = doc(db, "profiles", user.uid);
           await setDoc(docRef, {
-            photoUrl: downloadUrl,
-            avatarUrl: downloadUrl,
+            photoUrl: firebaseUrl,
+            avatarUrl: firebaseUrl,
             updatedAt: serverTimestamp()
           }, { merge: true });
           console.log("[FIRESTORE] SUCCESS: Photo URL saved");
-        } catch (firestoreErr: any) {
-          console.warn("[FIRESTORE] Failed to save photo URL:", firestoreErr.message);
         }
-        
-        toast({
-          title: "Photo Uploaded",
-          description: "Your new photo has been uploaded successfully!",
-        });
+      } catch (firestoreErr: any) {
+        console.warn("[FIRESTORE] Failed to save photo URL:", firestoreErr.message);
       }
-    } catch (err: any) {
-      console.error("[PHOTO] Upload failed:", err.message || err);
-      
-      const localUrl = URL.createObjectURL(file);
-      console.log("[PHOTO] Using local preview instead");
-      setEditPhotoUrl(localUrl);
       
       toast({
-        title: "Photo Preview",
-        description: "Using local preview (Firebase Storage not configured)",
-        variant: "default"
+        title: "Photo Uploaded",
+        description: "Your photo has been saved to the cloud!",
+      });
+    } else {
+      const savedProfile = localStorage.getItem("temp_profile");
+      if (savedProfile) {
+        const parsed = JSON.parse(savedProfile);
+        parsed.photoUrl = localUrl;
+        parsed.avatarUrl = localUrl;
+        localStorage.setItem("temp_profile", JSON.stringify(parsed));
+        console.log("[PHOTO] Saved local preview URL to localStorage");
+      }
+      
+      toast({
+        title: "Photo Ready",
+        description: "Photo saved locally. Cloud sync will retry on next save.",
       });
     }
 
