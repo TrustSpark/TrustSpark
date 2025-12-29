@@ -759,8 +759,8 @@ export default function Matching() {
       console.log("[SPARK] Saved mutual match to localStorage");
       
       toast({
-        title: "It's a Match!",
-        description: `You and ${profile.name} sparked each other! Go to Matches to chat!`,
+        title: "Matched!",
+        description: `You and ${profile.name} sparked each other! Check Matches to chat.`,
       });
       
       console.log("[SPARK] Removing both cards and loading new pair...");

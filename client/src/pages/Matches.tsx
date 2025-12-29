@@ -291,17 +291,32 @@ export default function Matches() {
                       </p>
                     </div>
                     
-                    <Button 
-                      size="icon" 
-                      variant="default"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenChat(match.matchId);
-                      }}
-                      data-testid={`button-chat-${match.matchId}`}
-                    >
-                      <MessageCircle className="h-5 w-5" />
-                    </Button>
+                    <div className="flex gap-2 shrink-0">
+                      <Button 
+                        size="sm" 
+                        variant="ghost"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLocation(`/profile/${match.matchId}`);
+                        }}
+                        data-testid={`button-view-profile-${match.matchId}`}
+                      >
+                        <User className="h-4 w-4 mr-1" />
+                        View
+                      </Button>
+                      <Button 
+                        size="sm" 
+                        variant="default"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenChat(match.matchId);
+                        }}
+                        data-testid={`button-chat-${match.matchId}`}
+                      >
+                        <MessageCircle className="h-4 w-4 mr-1" />
+                        Chat
+                      </Button>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
