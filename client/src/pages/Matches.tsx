@@ -29,21 +29,36 @@ export default function Matches() {
 
   useEffect(() => {
     console.log("[MATCHES] Loading matches from localStorage");
-    const storedMatches = localStorage.getItem("local_matches");
-    if (storedMatches) {
-      const parsed = JSON.parse(storedMatches) as StoredMatch[];
-      const uniqueMatches = parsed.reduce((acc: StoredMatch[], match) => {
-        const exists = acc.find(m => m.matchId === match.matchId);
-        if (!exists) {
-          acc.push(match);
-        }
-        return acc;
-      }, []);
-      console.log("[MATCHES] Found", uniqueMatches.length, "unique matches");
-      setMatches(uniqueMatches);
-    } else {
-      console.log("[MATCHES] No matches found");
+    
+    const mutualMatches = localStorage.getItem("mutual_matches");
+    const localMatches = localStorage.getItem("local_matches");
+    
+    let allMatches: StoredMatch[] = [];
+    
+    if (mutualMatches) {
+      const parsed = JSON.parse(mutualMatches);
+      console.log("[MATCHES] Found mutual_matches:", parsed.length);
+      allMatches = [...allMatches, ...parsed];
     }
+    
+    if (localMatches) {
+      const parsed = JSON.parse(localMatches) as StoredMatch[];
+      console.log("[MATCHES] Found local_matches:", parsed.length);
+      allMatches = [...allMatches, ...parsed];
+    }
+    
+    const uniqueMatches = allMatches.reduce((acc: StoredMatch[], match) => {
+      const exists = acc.find(m => m.matchId === match.matchId);
+      if (!exists) {
+        acc.push(match);
+      }
+      return acc;
+    }, []);
+    
+    uniqueMatches.sort((a, b) => b.timestamp - a.timestamp);
+    
+    console.log("[MATCHES] Total unique matches:", uniqueMatches.length);
+    setMatches(uniqueMatches);
     setIsLoading(false);
   }, []);
 
