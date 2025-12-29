@@ -89,7 +89,7 @@ export default function Feed() {
                       <VerifiedBadge className="bg-white/90 backdrop-blur" />
                     </div>
                   )}
-                  <TrustBadge score={85} />
+                  <TrustBadge score={currentProfile.matchScore || 85} />
 
                   {/* Swipe Indicators */}
                   <motion.div style={{ opacity: likeOpacity }} className="absolute top-8 right-8 border-4 border-green-400 text-green-400 font-bold text-4xl px-4 py-2 rounded-xl rotate-12 bg-black/20 backdrop-blur-sm">

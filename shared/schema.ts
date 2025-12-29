@@ -19,6 +19,7 @@ export const profiles = pgTable("profiles", {
   values: jsonb("values").$type<string[]>().notNull(),
   isVerified: boolean("is_verified").default(false),
   avatarUrl: text("avatar_url"),
+  matchScore: integer("match_score").default(85),
 });
 
 export const matches = pgTable("matches", {

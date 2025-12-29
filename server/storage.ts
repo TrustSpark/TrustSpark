@@ -53,7 +53,18 @@ export class DatabaseStorage implements IStorage {
     .where(notInArray(profiles.userId, swipedIds))
     .limit(20);
 
-    return feed.map(item => ({ ...item.profile, user: item.user }));
+    // Simulate match score calculation based on shared values/interests
+    const userProfile = await this.getProfile(userId);
+    
+    return feed.map(item => {
+      let score = 70; // Base score
+      if (userProfile) {
+        const sharedInterests = item.profile.interests.filter(i => userProfile.interests.includes(i));
+        const sharedValues = item.profile.values.filter(v => userProfile.values.includes(v));
+        score += (sharedInterests.length * 5) + (sharedValues.length * 10);
+      }
+      return { ...item.profile, user: item.user, matchScore: Math.min(score, 99) };
+    });
   }
 
   async createMatch(match: InsertMatch): Promise<Match> {
