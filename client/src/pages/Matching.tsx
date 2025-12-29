@@ -627,6 +627,18 @@ export default function Matching() {
     const idsToExclude = otherProfile ? [profile.id, otherProfile.id] : [profile.id];
     console.log("[SPARK] Both profiles will be removed. IDs:", idsToExclude);
     
+    if (duelPair) {
+      setUndoState({
+        action: "spark",
+        profile,
+        side,
+        previousPair: duelPair,
+        timestamp: Date.now()
+      });
+      setShowUndo(true);
+      setTimeout(() => setShowUndo(false), 3000);
+    }
+    
     if (side === "left") {
       setLeftSelection("spark");
       if (duelPair) {
@@ -694,8 +706,8 @@ export default function Matching() {
       console.log("[SPARK] Saved mutual match to localStorage");
       
       toast({
-        title: "Matched!",
-        description: `You and ${profile.name} sparked each other! Check your matches to chat.`,
+        title: "It's a Match!",
+        description: `You and ${profile.name} sparked each other! Go to Matches to chat!`,
       });
       
       console.log("[SPARK] Removing both cards and loading new pair...");
