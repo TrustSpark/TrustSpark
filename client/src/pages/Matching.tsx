@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
-import { motion, useMotionValue, useTransform, PanInfo } from "framer-motion";
+import { useEffect, useState, useRef } from "react";
+import TinderCard from "react-tinder-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Heart, X, User, MessageCircle, MapPin } from "lucide-react";
 import { useLocation } from "wouter";
+import { useToast } from "@/hooks/use-toast";
+import { db } from "@/lib/firebase";
+import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
 
 interface DummyMatch {
@@ -63,7 +66,7 @@ function calculateMatchScore(userValues: string[], matchValues: string[]): numbe
   return score;
 }
 
-interface SwipeableCardProps {
+interface MatchCardProps {
   match: DummyMatch;
   matchScore: number;
   onLike: () => void;
@@ -71,129 +74,91 @@ interface SwipeableCardProps {
   onMessage: () => void;
 }
 
-function SwipeableCard({ match, matchScore, onLike, onPass, onMessage }: SwipeableCardProps) {
-  const x = useMotionValue(0);
-  const rotate = useTransform(x, [-200, 200], [-15, 15]);
-  const opacity = useTransform(x, [-200, -100, 0, 100, 200], [0.5, 1, 1, 1, 0.5]);
-  
-  const likeOpacity = useTransform(x, [0, 100], [0, 1]);
-  const passOpacity = useTransform(x, [-100, 0], [1, 0]);
-
-  const handleDragEnd = (_: any, info: PanInfo) => {
-    if (info.offset.x > 100) {
-      onLike();
-    } else if (info.offset.x < -100) {
-      onPass();
-    }
-  };
-
+function MatchCard({ match, matchScore, onLike, onPass, onMessage }: MatchCardProps) {
   return (
-    <motion.div
-      style={{ x, rotate, opacity }}
-      drag="x"
-      dragConstraints={{ left: 0, right: 0 }}
-      dragElastic={0.7}
-      onDragEnd={handleDragEnd}
-      whileTap={{ cursor: "grabbing" }}
-      className="cursor-grab touch-none"
-    >
-      <Card className="relative overflow-hidden" data-testid={`card-match-${match.id}`}>
-        <motion.div 
-          className="absolute top-4 right-4 bg-green-500 text-white px-3 py-1 rounded-full font-bold z-10"
-          style={{ opacity: likeOpacity }}
-        >
-          LIKE
-        </motion.div>
-        <motion.div 
-          className="absolute top-4 left-4 bg-red-500 text-white px-3 py-1 rounded-full font-bold z-10"
-          style={{ opacity: passOpacity }}
-        >
-          PASS
-        </motion.div>
+    <Card className="relative" data-testid={`card-match-${match.id}`}>
+      <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
+        <div className="flex items-center gap-4">
+          <div className="w-16 h-16 rounded-full overflow-hidden bg-muted border-2 border-primary/20 shrink-0">
+            <img 
+              src={match.avatarUrl} 
+              alt={match.name}
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <div>
+            <CardTitle className="text-xl font-bold">
+              {match.name}, {match.age}
+            </CardTitle>
+            <div className="flex items-center gap-1 text-sm text-muted-foreground mt-1">
+              <MapPin className="h-3 w-3" />
+              {match.location}
+            </div>
+          </div>
+        </div>
+        <Badge className="bg-primary/10 text-primary border-primary/20" data-testid={`badge-score-${match.id}`}>
+          {matchScore}% Match
+        </Badge>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-sm text-foreground/80 leading-relaxed">{match.bio}</p>
         
-        <CardHeader className="flex flex-row items-start justify-between gap-4 pb-2">
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-full overflow-hidden bg-muted border-2 border-primary/20 shrink-0">
-              <img 
-                src={match.avatarUrl} 
-                alt={match.name}
-                className="w-full h-full object-cover"
-              />
-            </div>
-            <div>
-              <CardTitle className="text-xl font-bold">
-                {match.name}, {match.age}
-              </CardTitle>
-              <div className="flex items-center gap-1 text-sm text-muted-foreground mt-1">
-                <MapPin className="h-3 w-3" />
-                {match.location}
-              </div>
-            </div>
+        <div>
+          <p className="text-xs font-medium text-muted-foreground mb-2">Shared Values</p>
+          <div className="flex flex-wrap gap-2">
+            {match.values.map((value) => (
+              <Badge key={value} variant="secondary" className="bg-secondary/10 text-secondary border-secondary/20">
+                {value}
+              </Badge>
+            ))}
           </div>
-          <Badge className="bg-primary/10 text-primary border-primary/20" data-testid={`badge-score-${match.id}`}>
-            {matchScore}% Match
-          </Badge>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-sm text-foreground/80 leading-relaxed">{match.bio}</p>
-          
-          <div>
-            <p className="text-xs font-medium text-muted-foreground mb-2">Shared Values</p>
-            <div className="flex flex-wrap gap-2">
-              {match.values.map((value) => (
-                <Badge key={value} variant="secondary" className="bg-secondary/10 text-secondary border-secondary/20">
-                  {value}
-                </Badge>
-              ))}
-            </div>
-          </div>
+        </div>
 
-          <div>
-            <p className="text-xs font-medium text-muted-foreground mb-2">Interests</p>
-            <div className="flex flex-wrap gap-2">
-              {match.interests.map((interest) => (
-                <Badge key={interest} variant="outline">
-                  {interest}
-                </Badge>
-              ))}
-            </div>
+        <div>
+          <p className="text-xs font-medium text-muted-foreground mb-2">Interests</p>
+          <div className="flex flex-wrap gap-2">
+            {match.interests.map((interest) => (
+              <Badge key={interest} variant="outline">
+                {interest}
+              </Badge>
+            ))}
           </div>
+        </div>
 
-          <p className="text-xs text-center text-muted-foreground pt-2">
-            Swipe right to like, left to pass
-          </p>
+        <p className="text-xs text-center text-muted-foreground pt-2">
+          Swipe right to like, left to pass
+        </p>
 
-          <div className="flex gap-3 pt-2">
-            <Button 
-              variant="outline" 
-              className="flex-1" 
-              onClick={(e) => { e.stopPropagation(); onPass(); }}
-              data-testid={`button-pass-${match.id}`}
-            >
-              <X className="mr-2 h-4 w-4" />
-              Pass
-            </Button>
-            <Button 
-              variant="outline"
-              className="flex-1"
-              onClick={(e) => { e.stopPropagation(); onMessage(); }}
-              data-testid={`button-message-${match.id}`}
-            >
-              <MessageCircle className="mr-2 h-4 w-4" />
-              Message
-            </Button>
-            <Button 
-              className="flex-1"
-              onClick={(e) => { e.stopPropagation(); onLike(); }}
-              data-testid={`button-like-${match.id}`}
-            >
-              <Heart className="mr-2 h-4 w-4 fill-current" />
-              Like
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </motion.div>
+        <div className="flex gap-3 pt-2">
+          <Button 
+            variant="outline" 
+            className="flex-1" 
+            onClick={(e) => { e.stopPropagation(); onPass(); }}
+            data-testid={`button-pass-${match.id}`}
+          >
+            <X className="mr-2 h-4 w-4" />
+            Pass
+          </Button>
+          <Button 
+            variant="outline"
+            className="flex-1"
+            onClick={(e) => { e.stopPropagation(); onMessage(); }}
+            data-testid={`button-message-${match.id}`}
+          >
+            <MessageCircle className="mr-2 h-4 w-4" />
+            Message
+          </Button>
+          <Button 
+            className="flex-1"
+            onClick={(e) => { e.stopPropagation(); onLike(); }}
+            data-testid={`button-like-${match.id}`}
+          >
+            <Heart className="mr-2 h-4 w-4 fill-current" />
+            Like
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -202,9 +167,16 @@ export default function Matching() {
   const [savedProfile, setSavedProfile] = useState<any>(null);
   const [visibleMatches, setVisibleMatches] = useState<DummyMatch[]>(DUMMY_MATCHES);
   const [matchScores, setMatchScores] = useState<Record<number, number>>({});
+  const [userId, setUserId] = useState<string | null>(null);
+  const { toast } = useToast();
+  const childRefs = useRef<Map<number, any>>(new Map());
 
   useEffect(() => {
     console.log("=== MATCHING PAGE LOADED ===");
+    
+    const storedUserId = localStorage.getItem("temp_user_id") || `user_${Date.now()}`;
+    localStorage.setItem("temp_user_id", storedUserId);
+    setUserId(storedUserId);
     
     const storedProfile = localStorage.getItem("temp_profile");
     if (storedProfile) {
@@ -227,11 +199,53 @@ export default function Matching() {
     }
   }, []);
 
-  const handleLike = (match: DummyMatch) => {
+  const saveMatchToFirestore = async (match: DummyMatch, score: number) => {
+    if (!userId) return;
+    
+    const matchUserId = `match_${match.id}`;
+    if (userId === matchUserId) {
+      console.error("Cannot match with yourself");
+      return;
+    }
+    
+    try {
+      await addDoc(collection(db, "matches"), {
+        userId: userId,
+        matchedUserId: matchUserId,
+        matchedUserName: match.name,
+        matchScore: score,
+        timestamp: serverTimestamp(),
+        status: "matched"
+      });
+      console.log("Match saved to Firestore:", match.name);
+    } catch (err) {
+      console.error("Failed to save match to Firestore:", err);
+      const localMatches = JSON.parse(localStorage.getItem("local_matches") || "[]");
+      localMatches.push({
+        matchId: match.id,
+        matchName: match.name,
+        matchScore: score,
+        timestamp: Date.now()
+      });
+      localStorage.setItem("local_matches", JSON.stringify(localMatches));
+      console.log("Match saved to localStorage fallback");
+    }
+  };
+
+  const handleLike = async (match: DummyMatch) => {
     console.log("=== LIKED ===");
     console.log("Match:", match.name);
     console.log("Match ID:", match.id);
     console.log("Match Score:", matchScores[match.id]);
+    
+    await saveMatchToFirestore(match, matchScores[match.id] || 85);
+    
+    setVisibleMatches(prev => prev.filter(m => m.id !== match.id));
+    
+    toast({
+      title: "Matched!",
+      description: `You matched with ${match.name}!`,
+    });
   };
 
   const handlePass = (match: DummyMatch) => {
@@ -246,6 +260,19 @@ export default function Matching() {
     console.log("Opening messages for:", match.name);
     console.log("Match ID:", match.id);
     setLocation(`/messages/${match.id}`);
+  };
+
+  const onSwipe = (direction: string, match: DummyMatch) => {
+    console.log("Swiped", direction, "on", match.name);
+    if (direction === "right") {
+      handleLike(match);
+    } else if (direction === "left") {
+      handlePass(match);
+    }
+  };
+
+  const onCardLeftScreen = (matchId: number) => {
+    console.log("Card left screen:", matchId);
   };
 
   return (
@@ -283,16 +310,26 @@ export default function Matching() {
               {visibleMatches.length} {visibleMatches.length === 1 ? "person" : "people"} who share your values
             </p>
 
-            <div className="grid gap-6">
+            <div className="space-y-6">
               {visibleMatches.map((match) => (
-                <SwipeableCard
+                <TinderCard
                   key={match.id}
-                  match={match}
-                  matchScore={matchScores[match.id] || 85}
-                  onLike={() => handleLike(match)}
-                  onPass={() => handlePass(match)}
-                  onMessage={() => handleMessage(match)}
-                />
+                  ref={(ref: any) => childRefs.current.set(match.id, ref)}
+                  onSwipe={(dir) => onSwipe(dir, match)}
+                  onCardLeftScreen={() => onCardLeftScreen(match.id)}
+                  preventSwipe={["up", "down"]}
+                  swipeRequirementType="position"
+                  swipeThreshold={100}
+                  className="cursor-grab"
+                >
+                  <MatchCard
+                    match={match}
+                    matchScore={matchScores[match.id] || 85}
+                    onLike={() => handleLike(match)}
+                    onPass={() => handlePass(match)}
+                    onMessage={() => handleMessage(match)}
+                  />
+                </TinderCard>
               ))}
             </div>
           </>
