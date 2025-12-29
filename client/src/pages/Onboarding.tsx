@@ -1,11 +1,10 @@
-import { useState } from "react";
+import { useState, MouseEvent } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useLocation } from "wouter";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
-import { Loader2 } from "lucide-react";
 import { clsx } from "clsx";
 import { auth, db } from "@/lib/firebase";
 import { signInAnonymously } from "firebase/auth";
@@ -24,6 +23,7 @@ type FormData = z.infer<typeof formSchema>;
 
 const INTERESTS = ["Hiking", "Reading", "Cooking", "Travel", "Music", "Art", "Tech", "Gaming"];
 const VALUES = ["Honesty", "Family", "Ambition", "Empathy", "Adventure", "Creativity", "Sustainability"];
+const TOTAL_STEPS = 3;
 
 export default function Onboarding() {
   const [step, setStep] = useState(1);
@@ -45,10 +45,7 @@ export default function Onboarding() {
   const watchedInterests = watch("interests") || [];
   const watchedValues = watch("values") || [];
 
-  console.log("Current form errors:", errors);
-  console.log("Current step:", step);
-  console.log("Watched interests:", watchedInterests);
-  console.log("Watched values:", watchedValues);
+  console.log("Current step:", step, "of", TOTAL_STEPS);
 
   const toggleItem = (field: "interests" | "values", item: string) => {
     const current = field === "interests" ? watchedInterests : watchedValues;
@@ -56,7 +53,6 @@ export default function Onboarding() {
       ? current.filter(i => i !== item)
       : [...current, item];
     setValue(field, updated);
-    console.log(`Toggled ${field}:`, updated);
   };
 
   const onSubmit = async (data: FormData) => {
@@ -91,7 +87,6 @@ export default function Onboarding() {
         updatedAt: new Date().toISOString(),
         createdAt: new Date().toISOString()
       };
-      console.log("Profile data to save:", profileData);
 
       await setDoc(doc(db, "profiles", user.uid), profileData);
       console.log("Profile saved to Firestore successfully!");
@@ -102,7 +97,6 @@ export default function Onboarding() {
       console.error("=== FIREBASE ERROR ===");
       console.error("Error code:", err?.code);
       console.error("Error message:", err?.message);
-      console.error("Full error:", err);
 
       console.log("Falling back to localStorage...");
       try {
@@ -119,35 +113,49 @@ export default function Onboarding() {
     }
   };
 
-  const handleFormError = (formErrors: any) => {
-    console.log("=== FORM VALIDATION FAILED ===");
-    console.log("Validation errors:", formErrors);
-  };
-
-  const nextStep = () => {
-    console.log("Moving to next step");
+  const nextStep = (e: MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    console.log("Next button clicked, moving from step", step, "to step", step + 1);
     setStep(s => s + 1);
   };
   
-  const prevStep = () => {
-    console.log("Moving to previous step");
+  const prevStep = (e: MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    console.log("Back button clicked, moving from step", step, "to step", step - 1);
     setStep(s => s - 1);
   };
 
-  const handleFinishClick = () => {
-    console.log("=== FINISH BUTTON CLICKED ===");
-    console.log("Current form state - errors:", errors);
-  };
+  const stepLabels = ["Basics", "Interests", "Values"];
 
   return (
     <div className="min-h-screen bg-background p-6 flex flex-col justify-center max-w-md mx-auto">
       <div className="mb-8">
+        <div className="flex items-center justify-between mb-2">
+          {stepLabels.map((label, index) => (
+            <div 
+              key={label}
+              className={clsx(
+                "text-xs font-medium transition-colors",
+                step > index + 1 ? "text-primary" : step === index + 1 ? "text-foreground" : "text-muted-foreground"
+              )}
+            >
+              {label}
+            </div>
+          ))}
+        </div>
         <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
           <div 
             className="h-full bg-primary transition-all duration-500 ease-out" 
-            style={{ width: `${(step / 3) * 100}%` }}
+            style={{ width: `${(step / TOTAL_STEPS) * 100}%` }}
+            data-testid="progress-bar"
           />
         </div>
+        <p className="text-xs text-muted-foreground mt-2 text-center">
+          Step {step} of {TOTAL_STEPS}
+        </p>
+        
         <h2 className="mt-6 text-3xl font-bold font-display">
           {step === 1 && "Tell us about you"}
           {step === 2 && "What are you into?"}
@@ -156,11 +164,11 @@ export default function Onboarding() {
         <p className="text-muted-foreground mt-2">
           {step === 1 && "Let's start with the basics."}
           {step === 2 && "Pick at least 3 interests."}
-          {step === 3 && "This helps us match you with integrity."}
+          {step === 3 && "Select values that matter to you."}
         </p>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit, handleFormError)} className="space-y-6 flex-1 flex flex-col">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 flex-1 flex flex-col">
         {step === 1 && (
           <div className="space-y-4 animate-in fade-in slide-in-from-right-8 duration-300">
             <Input 
@@ -187,7 +195,6 @@ export default function Onboarding() {
                 {...register("bio")}
               />
             </div>
-            
             <input type="hidden" {...register("avatarUrl")} />
           </div>
         )}
@@ -236,13 +243,24 @@ export default function Onboarding() {
 
         <div className="mt-auto pt-6 flex gap-4">
           {step > 1 && (
-            <Button type="button" variant="ghost" onClick={prevStep} className="flex-1" data-testid="button-back">
+            <Button 
+              type="button" 
+              variant="ghost" 
+              onClick={prevStep} 
+              className="flex-1" 
+              data-testid="button-back"
+            >
               Back
             </Button>
           )}
           
-          {step < 3 ? (
-            <Button type="button" onClick={nextStep} className="flex-1 ml-auto" data-testid="button-next">
+          {step < TOTAL_STEPS ? (
+            <Button 
+              type="button" 
+              onClick={nextStep} 
+              className="flex-1 ml-auto" 
+              data-testid="button-next"
+            >
               Next
             </Button>
           ) : (
@@ -251,7 +269,6 @@ export default function Onboarding() {
               isLoading={isSubmitting} 
               className="flex-1 ml-auto"
               data-testid="button-finish-profile"
-              onClick={handleFinishClick}
             >
               Finish Profile
             </Button>
