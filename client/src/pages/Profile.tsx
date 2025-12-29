@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,9 +6,10 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User, Save, X, Check } from "lucide-react";
-import { auth, db } from "@/lib/firebase";
+import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User, Save, X, Check, Camera, Upload, Loader2 } from "lucide-react";
+import { auth, db, storage } from "@/lib/firebase";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { signInAnonymously } from "firebase/auth";
 import { useToast } from "@/hooks/use-toast";
 import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
@@ -21,6 +22,7 @@ interface ProfileData {
   values?: string[];
   avatarUrl?: string;
   isVerified?: boolean;
+  photoUrl?: string;
 }
 
 const ALL_INTERESTS = ["Hiking", "Travel", "Cooking", "Music", "Art", "Reading", "Gaming", "Fitness", "Photography", "Tech", "Coffee", "Yoga"];
@@ -32,13 +34,17 @@ export default function Profile() {
   const [isLoading, setIsLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   
   const [editAge, setEditAge] = useState<number>(25);
   const [editLocation, setEditLocation] = useState("");
   const [editBio, setEditBio] = useState("");
   const [editInterests, setEditInterests] = useState<string[]>([]);
   const [editValues, setEditValues] = useState<string[]>([]);
+  const [editPhotoUrl, setEditPhotoUrl] = useState<string>("");
 
   useEffect(() => {
     console.log("[PROFILE] ===================");
@@ -52,6 +58,7 @@ export default function Profile() {
           try {
             const cred = await signInAnonymously(auth);
             user = cred.user;
+            console.log("[PROFILE] Signed in as:", user.uid);
           } catch (authErr) {
             console.error("[PROFILE] Auth error:", authErr);
           }
@@ -102,25 +109,29 @@ export default function Profile() {
     setEditBio(p.bio || "");
     setEditInterests(p.interests || []);
     setEditValues(p.values || []);
+    setEditPhotoUrl(p.photoUrl || p.avatarUrl || "");
   };
 
   const startEditing = () => {
+    console.log("[PROFILE] ===================");
+    console.log("[PROFILE] Entering edit mode");
     if (profile) {
       initEditFields(profile);
     }
     setIsEditing(true);
-    console.log("[PROFILE] Entering edit mode");
   };
 
   const cancelEditing = () => {
+    console.log("[PROFILE] ===================");
+    console.log("[PROFILE] Cancelled editing");
     if (profile) {
       initEditFields(profile);
     }
     setIsEditing(false);
-    console.log("[PROFILE] Cancelled editing");
   };
 
   const toggleInterest = (interest: string) => {
+    console.log("[PROFILE] Toggle interest:", interest);
     setEditInterests(prev => 
       prev.includes(interest) 
         ? prev.filter(i => i !== interest)
@@ -129,6 +140,7 @@ export default function Profile() {
   };
 
   const toggleValue = (value: string) => {
+    console.log("[PROFILE] Toggle value:", value);
     setEditValues(prev => 
       prev.includes(value) 
         ? prev.filter(v => v !== value)
@@ -136,9 +148,117 @@ export default function Profile() {
     );
   };
 
+  const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    console.log("[PHOTO] ===================");
+    console.log("[PHOTO] Uploading file:", file.name, "Size:", file.size);
+    setIsUploading(true);
+
+    try {
+      let user = auth.currentUser;
+      if (!user) {
+        try {
+          const cred = await signInAnonymously(auth);
+          user = cred.user;
+        } catch (authErr) {
+          console.error("[PHOTO] Auth error:", authErr);
+        }
+      }
+
+      if (user) {
+        const storageRef = ref(storage, `profile-photos/${user.uid}/${Date.now()}_${file.name}`);
+        console.log("[PHOTO] Uploading to Firebase Storage...");
+        
+        await uploadBytes(storageRef, file);
+        const downloadUrl = await getDownloadURL(storageRef);
+        
+        console.log("[PHOTO] SUCCESS: Upload complete");
+        console.log("[PHOTO] URL:", downloadUrl);
+        
+        setEditPhotoUrl(downloadUrl);
+        toast({
+          title: "Photo Uploaded",
+          description: "Your new photo has been uploaded successfully!",
+        });
+      }
+    } catch (err: any) {
+      console.error("[PHOTO] Upload failed:", err.message || err);
+      
+      const localUrl = URL.createObjectURL(file);
+      console.log("[PHOTO] Using local preview instead");
+      setEditPhotoUrl(localUrl);
+      
+      toast({
+        title: "Photo Preview",
+        description: "Using local preview (Firebase Storage not configured)",
+        variant: "default"
+      });
+    }
+
+    setIsUploading(false);
+  };
+
+  const handleVerify = async () => {
+    console.log("[VERIFY] ===================");
+    console.log("[VERIFY] Starting verification simulation");
+    setIsVerifying(true);
+
+    await new Promise(resolve => setTimeout(resolve, 2000));
+
+    const updatedProfile = {
+      ...profile,
+      isVerified: true
+    };
+
+    localStorage.setItem("temp_profile", JSON.stringify(updatedProfile));
+    console.log("[VERIFY] Saved verified status to localStorage");
+
+    try {
+      let user = auth.currentUser;
+      if (!user) {
+        try {
+          const cred = await signInAnonymously(auth);
+          user = cred.user;
+        } catch (authErr) {
+          console.error("[VERIFY] Auth error:", authErr);
+        }
+      }
+
+      if (user) {
+        console.log("[FIRESTORE] Updating verified status for:", user.uid);
+        const docRef = doc(db, "profiles", user.uid);
+        await setDoc(docRef, {
+          isVerified: true,
+          verifiedAt: serverTimestamp()
+        }, { merge: true });
+        console.log("[FIRESTORE] SUCCESS: Verified status saved");
+      }
+    } catch (err: any) {
+      console.warn("[FIRESTORE] Verification save failed:", err.message || err);
+    }
+
+    setProfile(updatedProfile);
+    setIsVerifying(false);
+
+    console.log("[VERIFY] Verification complete!");
+    toast({
+      title: "Verified!",
+      description: "Your profile has been verified. You now have a trust badge!",
+    });
+  };
+
   const handleSave = async () => {
-    console.log("[PROFILE] ===================");
-    console.log("[PROFILE] Saving profile...");
+    console.log("[SAVE] ===================");
+    console.log("[SAVE] Starting profile save");
+    console.log("[SAVE] Age:", editAge);
+    console.log("[SAVE] Location:", editLocation);
+    console.log("[SAVE] Bio:", editBio);
+    console.log("[SAVE] Interests:", editInterests);
+    console.log("[SAVE] Values:", editValues);
+    console.log("[SAVE] Photo URL:", editPhotoUrl ? "SET" : "NOT SET");
+    
     setIsSaving(true);
 
     const updatedProfile: ProfileData = {
@@ -148,11 +268,12 @@ export default function Profile() {
       bio: editBio,
       interests: editInterests,
       values: editValues,
-      avatarUrl: profile?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${Math.random()}`
+      photoUrl: editPhotoUrl || undefined,
+      avatarUrl: editPhotoUrl || profile?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${Math.random()}`
     };
 
     localStorage.setItem("temp_profile", JSON.stringify(updatedProfile));
-    console.log("[PROFILE] Saved to localStorage");
+    console.log("[SAVE] Saved to localStorage");
 
     try {
       let user = auth.currentUser;
@@ -161,7 +282,7 @@ export default function Profile() {
           const cred = await signInAnonymously(auth);
           user = cred.user;
         } catch (authErr) {
-          console.error("[PROFILE] Auth error during save:", authErr);
+          console.error("[SAVE] Auth error during save:", authErr);
         }
       }
 
@@ -182,10 +303,16 @@ export default function Profile() {
     setIsEditing(false);
     setIsSaving(false);
     
+    console.log("[SAVE] Profile save complete");
     toast({
       title: "Profile Updated",
       description: "Your changes have been saved successfully!",
     });
+  };
+
+  const getDisplayPhoto = () => {
+    if (isEditing && editPhotoUrl) return editPhotoUrl;
+    return profile?.photoUrl || profile?.avatarUrl || "https://api.dicebear.com/7.x/avataaars/svg?seed=default";
   };
 
   if (isLoading) {
@@ -259,7 +386,7 @@ export default function Profile() {
                 data-testid="button-save-profile"
               >
                 {isSaving ? (
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2" />
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                 ) : (
                   <Save className="mr-1 h-4 w-4" />
                 )}
@@ -275,20 +402,67 @@ export default function Profile() {
           <>
             <Card>
               <CardHeader className="pb-3">
+                <CardTitle className="text-lg">Profile Photo</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center gap-4">
+                  <div className="relative">
+                    <div className="w-24 h-24 rounded-full overflow-hidden bg-muted border-2 border-primary/20">
+                      {isUploading ? (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                        </div>
+                      ) : (
+                        <img 
+                          src={getDisplayPhoto()}
+                          alt="Your avatar"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                    </div>
+                    <Button
+                      size="icon"
+                      variant="secondary"
+                      className="absolute -bottom-1 -right-1 h-8 w-8 rounded-full"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isUploading}
+                      data-testid="button-upload-photo"
+                    >
+                      <Camera className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm font-medium">Upload a photo</p>
+                    <p className="text-xs text-muted-foreground">JPG, PNG up to 5MB</p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isUploading}
+                      data-testid="button-choose-file"
+                    >
+                      <Upload className="h-4 w-4 mr-2" />
+                      Choose File
+                    </Button>
+                  </div>
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handlePhotoUpload}
+                  data-testid="input-file-photo"
+                />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
                 <CardTitle className="text-lg">Basic Info</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex items-center gap-4 mb-4">
-                  <div className="w-20 h-20 rounded-full overflow-hidden bg-muted border-2 border-primary/20 shrink-0">
-                    <img 
-                      src={profile.avatarUrl || "https://api.dicebear.com/7.x/avataaars/svg?seed=default"}
-                      alt="Your avatar"
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <p className="text-sm text-muted-foreground">Avatar is auto-generated</p>
-                </div>
-                
                 <div className="space-y-2">
                   <Label htmlFor="age">Age</Label>
                   <Input
@@ -329,7 +503,7 @@ export default function Profile() {
 
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-lg">Interests</CardTitle>
+                <CardTitle className="text-lg">Interests (tap to select)</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="flex flex-wrap gap-2">
@@ -351,7 +525,7 @@ export default function Profile() {
 
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-lg">Core Values</CardTitle>
+                <CardTitle className="text-lg">Core Values (tap to select)</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="flex flex-wrap gap-2">
@@ -376,9 +550,9 @@ export default function Profile() {
             <Card>
               <CardContent className="pt-6">
                 <div className="flex items-start gap-4">
-                  <div className="w-20 h-20 rounded-full overflow-hidden bg-muted border-2 border-primary/20 shrink-0">
+                  <div className="w-24 h-24 rounded-full overflow-hidden bg-muted border-2 border-primary/20 shrink-0">
                     <img 
-                      src={profile.avatarUrl || "https://api.dicebear.com/7.x/avataaars/svg?seed=default"}
+                      src={getDisplayPhoto()}
                       alt="Your avatar"
                       className="w-full h-full object-cover"
                       data-testid="img-profile-avatar"
@@ -388,7 +562,7 @@ export default function Profile() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="text-2xl font-bold" data-testid="text-profile-name">Your Profile</h2>
                       {profile.isVerified && (
-                        <Badge className="bg-primary/10 text-primary border-primary/20" data-testid="badge-verified">
+                        <Badge className="bg-green-500/10 text-green-600 border-green-500/20" data-testid="badge-verified">
                           <ShieldCheck className="mr-1 h-3 w-3" />
                           Verified
                         </Badge>
@@ -478,8 +652,20 @@ export default function Profile() {
                         Verify your profile to build trust with matches.
                       </p>
                     </div>
-                    <Button size="sm" data-testid="button-verify">
-                      Verify Now
+                    <Button 
+                      size="sm" 
+                      onClick={handleVerify}
+                      disabled={isVerifying}
+                      data-testid="button-verify"
+                    >
+                      {isVerifying ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Verifying...
+                        </>
+                      ) : (
+                        "Verify Now"
+                      )}
                     </Button>
                   </div>
                 </CardContent>
