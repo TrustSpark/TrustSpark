@@ -29,21 +29,24 @@ const MATCHES: Record<number, MatchInfo> = {
   3: { id: 3, name: "Elena Rodriguez", avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=elena789" }
 };
 
-const BANNED_WORDS = ["spam", "scam", "inappropriate"];
-
-function moderateMessage(text: string): { isClean: boolean; cleanedText: string } {
-  let cleanedText = text;
-  let isClean = true;
-  
-  BANNED_WORDS.forEach(word => {
-    const regex = new RegExp(word, "gi");
-    if (regex.test(cleanedText)) {
-      isClean = false;
-      cleanedText = cleanedText.replace(regex, "***");
+async function moderateMessage(text: string): Promise<{ isClean: boolean; cleanedText: string; flagged: boolean }> {
+  console.log("[CHAT] Calling moderation API for:", text);
+  try {
+    const response = await fetch("/api/moderate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text })
+    });
+    if (response.ok) {
+      const result = await response.json();
+      console.log("[CHAT] Moderation result:", result);
+      return result;
     }
-  });
-  
-  return { isClean, cleanedText };
+  } catch (err) {
+    console.error("[CHAT] Moderation API failed:", err);
+  }
+  console.log("[CHAT] Using fallback - message approved");
+  return { isClean: true, cleanedText: text, flagged: false };
 }
 
 function generateRoomId(userId: string, matchId: number): string {
@@ -173,10 +176,17 @@ export default function Messages() {
   const sendMessage = async () => {
     if (!newMessage.trim() || !userId || isSending) return;
     
-    const { cleanedText } = moderateMessage(newMessage.trim());
-    
-    console.log("Sending message:", cleanedText);
+    console.log("[CHAT] Send button clicked");
     setIsSending(true);
+    
+    const modResult = await moderateMessage(newMessage.trim());
+    const cleanedText = modResult.cleanedText;
+    
+    if (modResult.flagged) {
+      console.log("[CHAT] Message was flagged by moderation");
+    }
+    
+    console.log("[CHAT] Sending message:", cleanedText);
     
     const messageData = {
       text: cleanedText,

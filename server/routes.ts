@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, authStorage } from "./replit_integrations/auth";
 import { registerChatRoutes } from "./replit_integrations/chat";
+import { moderateMessage } from "./moderation";
 import { api } from "@shared/routes";
 import { z } from "zod";
 
@@ -81,6 +82,18 @@ export async function registerRoutes(
       res.write(`data: ${JSON.stringify({ error: "Failed to connect to AI" })}\n\n`);
       res.end();
     }
+  });
+
+  // Moderation Route
+  app.post("/api/moderate", async (req, res) => {
+    const { text } = req.body;
+    if (!text || typeof text !== "string") {
+      return res.status(400).json({ error: "Text is required" });
+    }
+    console.log("[API] Moderation request for:", text.substring(0, 50));
+    const result = await moderateMessage(text);
+    console.log("[API] Moderation result:", result);
+    res.json(result);
   });
 
   // Profile Routes
