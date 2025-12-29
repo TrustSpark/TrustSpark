@@ -286,11 +286,16 @@ export default function Matching() {
     });
     
     if (saved) {
-      console.log("[LIKE] Showing toast notification");
+      console.log("[LIKE] Showing toast notification and auto-opening chat");
       toast({
-        title: "Matched!",
-        description: `You matched with ${match.name}!`,
+        title: "It's a Match!",
+        description: `You matched with ${match.name}! Opening chat...`,
       });
+      
+      setTimeout(() => {
+        console.log("[LIKE] Auto-navigating to chat with match ID:", match.id);
+        setLocation(`/messages/${match.id}`);
+      }, 1500);
     } else {
       console.log("[LIKE] Match not saved - showing error toast");
       toast({
