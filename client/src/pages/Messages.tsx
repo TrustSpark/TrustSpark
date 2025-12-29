@@ -65,6 +65,7 @@ export default function Messages() {
   const [error, setError] = useState<string | null>(null);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const loadingRef = useRef(true);
   const match = MATCHES[matchId];
 
   useEffect(() => {
@@ -98,39 +99,70 @@ export default function Messages() {
     const roomId = generateRoomId(userId, matchId);
     console.log("Subscribing to room:", roomId);
     
-    const messagesRef = ref(rtdb, `messages/${roomId}`);
-    const messagesQuery = query(messagesRef, orderByChild("timestamp"), limitToLast(100));
+    // Load from localStorage first as fallback
+    const stored = localStorage.getItem(`messages_${matchId}`);
+    if (stored) {
+      try {
+        const localMessages = JSON.parse(stored);
+        setMessages(localMessages);
+        console.log("Loaded", localMessages.length, "messages from localStorage");
+      } catch (e) {
+        console.error("Failed to parse localStorage messages:", e);
+      }
+    }
     
-    const unsubscribe = onValue(messagesQuery, (snapshot) => {
-      const data = snapshot.val();
-      if (data) {
-        const messageList: Message[] = Object.entries(data).map(([id, msg]: [string, any]) => ({
-          id,
-          text: msg.text,
-          senderId: msg.senderId,
-          senderName: msg.senderName,
-          timestamp: msg.timestamp || Date.now()
-        }));
-        messageList.sort((a, b) => a.timestamp - b.timestamp);
-        setMessages(messageList);
-        console.log("Loaded", messageList.length, "messages");
-      } else {
-        setMessages([]);
-        console.log("No messages yet");
+    // Set timeout - if Firebase doesn't respond in 3 seconds, stop loading
+    loadingRef.current = true;
+    const timeout = setTimeout(() => {
+      if (loadingRef.current) {
+        console.log("Firebase timeout - using localStorage fallback");
+        loadingRef.current = false;
+        setIsLoading(false);
       }
+    }, 3000);
+    
+    let unsubscribe: (() => void) | null = null;
+    
+    try {
+      const messagesRef = ref(rtdb, `messages/${roomId}`);
+      const messagesQuery = query(messagesRef, orderByChild("timestamp"), limitToLast(100));
+      
+      unsubscribe = onValue(messagesQuery, (snapshot) => {
+        clearTimeout(timeout);
+        loadingRef.current = false;
+        const data = snapshot.val();
+        if (data) {
+          const messageList: Message[] = Object.entries(data).map(([id, msg]: [string, any]) => ({
+            id,
+            text: msg.text,
+            senderId: msg.senderId,
+            senderName: msg.senderName,
+            timestamp: msg.timestamp || Date.now()
+          }));
+          messageList.sort((a, b) => a.timestamp - b.timestamp);
+          setMessages(messageList);
+          localStorage.setItem(`messages_${matchId}`, JSON.stringify(messageList));
+          console.log("Loaded", messageList.length, "messages from Firebase");
+        } else {
+          console.log("No messages in Firebase");
+        }
+        setIsLoading(false);
+      }, (err) => {
+        clearTimeout(timeout);
+        loadingRef.current = false;
+        console.error("Firebase read error:", err);
+        setIsLoading(false);
+      });
+    } catch (err) {
+      clearTimeout(timeout);
+      loadingRef.current = false;
+      console.error("Firebase setup error:", err);
       setIsLoading(false);
-    }, (err) => {
-      console.error("Firebase read error:", err);
-      setError("Could not load messages. Using local storage fallback.");
-      const stored = localStorage.getItem(`messages_${matchId}`);
-      if (stored) {
-        setMessages(JSON.parse(stored));
-      }
-      setIsLoading(false);
-    });
+    }
     
     return () => {
-      unsubscribe();
+      clearTimeout(timeout);
+      if (unsubscribe) unsubscribe();
     };
   }, [userId, matchId]);
 
@@ -238,7 +270,7 @@ export default function Messages() {
           </div>
         ) : messages.length === 0 ? (
           <div className="text-center py-12">
-            <p className="text-muted-foreground">No messages yet. Say hello!</p>
+            <p className="text-muted-foreground" data-testid="text-empty-conversation">Start the conversation!</p>
           </div>
         ) : (
           <div className="space-y-4">
