@@ -9,11 +9,12 @@ import { clsx } from "clsx";
 
 export default function Chat() {
   const [, params] = useRoute("/messages/:id");
-  const conversationId = parseInt(params?.id || "0");
+  const isAi = params?.id === 'ai';
+  const conversationId = isAi ? 'ai' : parseInt(params?.id || "0");
   const scrollRef = useRef<HTMLDivElement>(null);
   
-  const { data: conversation, isLoading } = useConversation(conversationId);
-  const { messages, sendMessage, isStreaming } = useChatStream(conversationId);
+  const { data: conversation, isLoading } = useConversation(typeof conversationId === 'number' ? conversationId : 0);
+  const { messages, sendMessage, isStreaming } = useChatStream(conversationId as any);
   const [inputValue, setInputValue] = useState("");
 
   useEffect(() => {
@@ -29,7 +30,7 @@ export default function Chat() {
     setInputValue("");
   };
 
-  if (isLoading) return <div className="h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
+  if (isLoading && !isAi) return <div className="h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
 
   return (
     <div className="h-screen bg-background flex flex-col">
@@ -40,7 +41,7 @@ export default function Chat() {
           </Button>
         </Link>
         <div className="flex-1">
-          <h2 className="font-bold text-lg">{conversation?.title || "Chat"}</h2>
+          <h2 className="font-bold text-lg">{isAi ? "Sparky AI Assistant" : (conversation?.title || "Chat")}</h2>
           <span className="text-xs text-green-500 font-medium flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
             Online
