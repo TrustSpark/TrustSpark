@@ -2,11 +2,12 @@ import { useEffect, useState, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Heart, X, User, MessageCircle, MapPin, RefreshCw, Sparkles, Flame, ThumbsDown } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Heart, X, User, MessageCircle, MapPin, RefreshCw, Sparkles, Flame, ThumbsDown, Globe, Languages } from "lucide-react";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { db } from "@/lib/firebase";
-import { collection, addDoc, serverTimestamp, getDocs, query, where } from "firebase/firestore";
+import { collection, addDoc, serverTimestamp, getDocs, query, where, doc, getDoc, setDoc } from "firebase/firestore";
 import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
 
 function checkFirebaseConfigured(): boolean {
@@ -162,11 +163,12 @@ interface DuelCardProps {
   userProfile: UserProfile | null;
   onSpark: () => void;
   onFizzle: () => void;
+  onViewProfile: () => void;
   isSelected: "spark" | "fizzle" | null;
   side: "left" | "right";
 }
 
-function DuelCard({ profile, userProfile, onSpark, onFizzle, isSelected, side }: DuelCardProps) {
+function DuelCard({ profile, userProfile, onSpark, onFizzle, onViewProfile, isSelected, side }: DuelCardProps) {
   const sharedValues = userProfile ? getSharedValues(userProfile.values, profile.values) : [];
   const matchScore = userProfile ? calculateMatchScore(userProfile.values, profile.values) : 85;
 
@@ -180,13 +182,17 @@ function DuelCard({ profile, userProfile, onSpark, onFizzle, isSelected, side }:
     >
       <CardHeader className="pb-2">
         <div className="flex items-center gap-3">
-          <div className="w-14 h-14 rounded-full overflow-hidden bg-muted border-2 border-primary/20 shrink-0">
+          <button
+            onClick={onViewProfile}
+            className="w-14 h-14 rounded-full overflow-hidden bg-muted border-2 border-primary/20 shrink-0 cursor-pointer hover:border-primary transition-colors"
+            data-testid={`button-view-profile-${side}`}
+          >
             <img 
               src={profile.avatarUrl} 
               alt={profile.name}
               className="w-full h-full object-cover"
             />
-          </div>
+          </button>
           <div className="flex-1 min-w-0">
             <CardTitle className="text-lg font-bold truncate">
               {profile.name}, {profile.age}
@@ -271,7 +277,65 @@ export default function Matching() {
   const [leftSelection, setLeftSelection] = useState<"spark" | "fizzle" | null>(null);
   const [rightSelection, setRightSelection] = useState<"spark" | "fizzle" | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [keptProfile, setKeptProfile] = useState<DuelProfile | null>(null);
+  const [viewingProfile, setViewingProfile] = useState<DuelProfile | null>(null);
   const { toast } = useToast();
+
+  const loadProfilesFromFirestore = async (): Promise<DuelProfile[]> => {
+    console.log("[FIRESTORE] Loading profiles from Firestore...");
+    
+    if (!isFirebaseConfigured) {
+      console.log("[FIRESTORE] Not configured, using fallback profiles");
+      return ALL_PROFILES;
+    }
+    
+    try {
+      const profilesRef = collection(db, "profiles");
+      const snapshot = await getDocs(profilesRef);
+      
+      if (snapshot.empty) {
+        console.log("[FIRESTORE] No profiles found, using fallback");
+        return ALL_PROFILES;
+      }
+      
+      const firestoreProfiles: DuelProfile[] = [];
+      const currentUserId = localStorage.getItem("temp_user_id");
+      
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        if (doc.id !== currentUserId) {
+          firestoreProfiles.push({
+            id: parseInt(doc.id.replace(/\D/g, '')) || Math.floor(Math.random() * 10000),
+            name: data.name || "Anonymous",
+            age: data.age || 25,
+            location: data.location || "Unknown",
+            bio: data.bio || "",
+            interests: data.interests || [],
+            values: data.values || [],
+            avatarUrl: data.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${doc.id}`,
+            country: data.country || "",
+            languages: data.languages || ["English"]
+          });
+        }
+      });
+      
+      console.log("[FIRESTORE] Loaded", firestoreProfiles.length, "profiles from Firestore");
+      
+      if (firestoreProfiles.length < 2) {
+        console.log("[FIRESTORE] Not enough Firestore profiles, merging with fallback");
+        const combined = [...firestoreProfiles, ...ALL_PROFILES];
+        const uniqueById = combined.filter((p, i, arr) => 
+          arr.findIndex(x => x.id === p.id) === i
+        );
+        return uniqueById;
+      }
+      
+      return firestoreProfiles;
+    } catch (err: any) {
+      console.warn("[FIRESTORE] Failed to load profiles:", err.message);
+      return ALL_PROFILES;
+    }
+  };
 
   useEffect(() => {
     console.log("[DUEL] ===================");
@@ -299,10 +363,15 @@ export default function Matching() {
     const processed = JSON.parse(localStorage.getItem("processed_profiles") || "[]");
     setProcessedIds(new Set(processed));
     
-    const filteredProfiles = filterProfilesByPreferences(ALL_PROFILES, loadedProfile);
-    console.log("[DUEL] Filtered profiles:", filteredProfiles.length);
-    setAvailableProfiles(filteredProfiles);
-    setIsLoading(false);
+    const initProfiles = async () => {
+      const profiles = await loadProfilesFromFirestore();
+      const filteredProfiles = filterProfilesByPreferences(profiles, loadedProfile);
+      console.log("[DUEL] Filtered profiles:", filteredProfiles.length);
+      setAvailableProfiles(filteredProfiles);
+      setIsLoading(false);
+    };
+    
+    initProfiles();
   }, []);
 
   useEffect(() => {
@@ -311,28 +380,59 @@ export default function Matching() {
     }
   }, [isLoading, availableProfiles, duelPair]);
 
-  const loadNextPair = useCallback(() => {
+  const loadNextPair = useCallback((keepProfile?: DuelProfile, excludeIds?: number[]) => {
     console.log("[DUEL] Loading next pair...");
-    const unprocessed = availableProfiles.filter(p => !processedIds.has(p.id));
+    console.log("[DUEL] Kept profile:", keepProfile?.name || "none");
+    console.log("[DUEL] Exclude IDs:", excludeIds || []);
     
-    if (unprocessed.length < 2) {
-      console.log("[DUEL] Not enough profiles, resetting pool");
-      setProcessedIds(new Set());
-      localStorage.setItem("processed_profiles", "[]");
-      const shuffled = [...availableProfiles].sort(() => Math.random() - 0.5);
-      if (shuffled.length >= 2) {
-        setDuelPair([shuffled[0], shuffled[1]]);
+    setProcessedIds(currentProcessed => {
+      const effectiveProcessed = excludeIds 
+        ? new Set([...Array.from(currentProcessed), ...excludeIds])
+        : currentProcessed;
+      
+      const unprocessed = availableProfiles.filter(p => !effectiveProcessed.has(p.id));
+      console.log("[DUEL] Unprocessed count:", unprocessed.length);
+      
+      if (keepProfile) {
+        const others = unprocessed.filter(p => p.id !== keepProfile.id);
+        if (others.length > 0) {
+          const shuffled = [...others].sort(() => Math.random() - 0.5);
+          const pair: [DuelProfile, DuelProfile] = [keepProfile, shuffled[0]];
+          console.log("[DUEL] New pair with kept:", pair[0].name, "vs", pair[1].name);
+          setDuelPair(pair);
+          setLeftSelection(null);
+          setRightSelection(null);
+          setKeptProfile(null);
+          localStorage.setItem("processed_profiles", JSON.stringify(Array.from(effectiveProcessed)));
+          return effectiveProcessed;
+        }
       }
-      return;
-    }
+      
+      if (unprocessed.length < 2) {
+        console.log("[DUEL] Not enough profiles, resetting pool");
+        localStorage.setItem("processed_profiles", "[]");
+        const shuffled = [...availableProfiles].sort(() => Math.random() - 0.5);
+        if (shuffled.length >= 2) {
+          setDuelPair([shuffled[0], shuffled[1]]);
+        }
+        setKeptProfile(null);
+        setLeftSelection(null);
+        setRightSelection(null);
+        return new Set<number>();
+      }
 
-    const shuffled = [...unprocessed].sort(() => Math.random() - 0.5);
-    const pair: [DuelProfile, DuelProfile] = [shuffled[0], shuffled[1]];
-    console.log("[DUEL] New pair:", pair[0].name, "vs", pair[1].name);
-    setDuelPair(pair);
-    setLeftSelection(null);
-    setRightSelection(null);
-  }, [availableProfiles, processedIds]);
+      const shuffled = [...unprocessed].sort(() => Math.random() - 0.5);
+      const pair: [DuelProfile, DuelProfile] = [shuffled[0], shuffled[1]];
+      console.log("[DUEL] New pair:", pair[0].name, "vs", pair[1].name);
+      setDuelPair(pair);
+      setLeftSelection(null);
+      setRightSelection(null);
+      setKeptProfile(null);
+      
+      localStorage.setItem("processed_profiles", JSON.stringify(Array.from(effectiveProcessed)));
+      return effectiveProcessed;
+    });
+  }, [availableProfiles]);
 
   const saveMatch = async (profile: DuelProfile, score: number): Promise<boolean> => {
     console.log("[MATCH] ===================");
@@ -408,21 +508,20 @@ export default function Matching() {
     console.log("[SPARK] ===================");
     console.log("[SPARK] Sparked:", profile.name);
     
+    const otherId = side === "left" ? duelPair?.[1].id : duelPair?.[0].id;
+    const idsToExclude = otherId ? [profile.id, otherId] : [profile.id];
+    
     if (side === "left") {
       setLeftSelection("spark");
       if (duelPair) {
         setRightSelection("fizzle");
-        markProcessed(duelPair[1].id);
       }
     } else {
       setRightSelection("spark");
       if (duelPair) {
         setLeftSelection("fizzle");
-        markProcessed(duelPair[0].id);
       }
     }
-    
-    markProcessed(profile.id);
     
     const score = userProfile ? calculateMatchScore(userProfile.values, profile.values) : 85;
     const saved = await saveMatch(profile, score);
@@ -430,9 +529,36 @@ export default function Matching() {
     const isMutual = await checkMutualSpark(profile.id);
     
     if (saved && isMutual) {
+      if (isFirebaseConfigured && userId) {
+        try {
+          const mutualMatchId = `${userId}_match_${profile.id}`;
+          await setDoc(doc(db, "mutual_matches", mutualMatchId), {
+            user1Id: userId,
+            user2Id: `match_${profile.id}`,
+            user1Name: userProfile ? "You" : "User",
+            user2Name: profile.name,
+            matchScore: score,
+            createdAt: serverTimestamp(),
+            status: "active"
+          });
+          console.log("[FIRESTORE] Created mutual match:", mutualMatchId);
+        } catch (err: any) {
+          console.warn("[FIRESTORE] Mutual match creation failed:", err.message);
+        }
+      }
+      
+      const localMutualMatches = JSON.parse(localStorage.getItem("mutual_matches") || "[]");
+      localMutualMatches.push({
+        matchId: profile.id,
+        matchedUserName: profile.name,
+        matchScore: score,
+        timestamp: Date.now()
+      });
+      localStorage.setItem("mutual_matches", JSON.stringify(localMutualMatches));
+      
       toast({
-        title: "Mutual Spark!",
-        description: `${profile.name} sparked you back! Opening chat...`,
+        title: "Matched!",
+        description: `You and ${profile.name} sparked each other! Start chatting now.`,
       });
       
       setTimeout(() => {
@@ -445,7 +571,7 @@ export default function Matching() {
       });
       
       setTimeout(() => {
-        loadNextPair();
+        loadNextPair(undefined, idsToExclude);
       }, 1000);
     }
   };
@@ -460,7 +586,7 @@ export default function Matching() {
       setRightSelection("fizzle");
     }
     
-    markProcessed(profile.id);
+    const otherProfile = side === "left" ? duelPair?.[1] : duelPair?.[0];
     
     toast({
       title: "Fizzled",
@@ -469,7 +595,11 @@ export default function Matching() {
     });
     
     setTimeout(() => {
-      loadNextPair();
+      if (otherProfile) {
+        loadNextPair(otherProfile, [profile.id]);
+      } else {
+        loadNextPair(undefined, [profile.id]);
+      }
     }, 500);
   };
 
@@ -561,6 +691,7 @@ export default function Matching() {
                 userProfile={userProfile}
                 onSpark={() => handleSpark(duelPair[0], "left")}
                 onFizzle={() => handleFizzle(duelPair[0], "left")}
+                onViewProfile={() => setViewingProfile(duelPair[0])}
                 isSelected={leftSelection}
                 side="left"
               />
@@ -569,6 +700,7 @@ export default function Matching() {
                 userProfile={userProfile}
                 onSpark={() => handleSpark(duelPair[1], "right")}
                 onFizzle={() => handleFizzle(duelPair[1], "right")}
+                onViewProfile={() => setViewingProfile(duelPair[1])}
                 isSelected={rightSelection}
                 side="right"
               />
@@ -579,8 +711,13 @@ export default function Matching() {
                 variant="outline"
                 onClick={() => {
                   if (duelPair) {
-                    handleFizzle(duelPair[0], "left");
-                    handleFizzle(duelPair[1], "right");
+                    setLeftSelection("fizzle");
+                    setRightSelection("fizzle");
+                    toast({
+                      title: "Passed Both",
+                      description: "Moving to the next pair",
+                    });
+                    setTimeout(() => loadNextPair(undefined, [duelPair[0].id, duelPair[1].id]), 500);
                   }
                 }}
                 data-testid="button-pass-both"
@@ -590,7 +727,7 @@ export default function Matching() {
               </Button>
               <Button
                 variant="outline"
-                onClick={loadNextPair}
+                onClick={() => loadNextPair()}
                 data-testid="button-skip"
               >
                 <RefreshCw className="h-4 w-4 mr-2" />
@@ -610,6 +747,119 @@ export default function Matching() {
           </div>
         )}
       </main>
+
+      <Dialog open={!!viewingProfile} onOpenChange={() => setViewingProfile(null)}>
+        <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
+          {viewingProfile && (
+            <>
+              <DialogHeader>
+                <div className="flex items-center gap-4">
+                  <div className="w-20 h-20 rounded-full overflow-hidden bg-muted border-2 border-primary/20">
+                    <img 
+                      src={viewingProfile.avatarUrl} 
+                      alt={viewingProfile.name}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div>
+                    <DialogTitle className="text-xl">
+                      {viewingProfile.name}, {viewingProfile.age}
+                    </DialogTitle>
+                    <div className="flex items-center gap-1 text-sm text-muted-foreground mt-1">
+                      <MapPin className="h-4 w-4" />
+                      {viewingProfile.location}
+                    </div>
+                  </div>
+                </div>
+              </DialogHeader>
+              
+              <div className="space-y-4 mt-4">
+                <div>
+                  <h4 className="font-semibold mb-2">About</h4>
+                  <p className="text-muted-foreground">{viewingProfile.bio}</p>
+                </div>
+                
+                {viewingProfile.country && (
+                  <div>
+                    <h4 className="font-semibold mb-2 flex items-center gap-2">
+                      <Globe className="h-4 w-4" />
+                      Country
+                    </h4>
+                    <Badge variant="outline">{viewingProfile.country}</Badge>
+                  </div>
+                )}
+                
+                {viewingProfile.languages && viewingProfile.languages.length > 0 && (
+                  <div>
+                    <h4 className="font-semibold mb-2 flex items-center gap-2">
+                      <Languages className="h-4 w-4" />
+                      Languages
+                    </h4>
+                    <div className="flex flex-wrap gap-2">
+                      {viewingProfile.languages.map((lang) => (
+                        <Badge key={lang} variant="secondary">{lang}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                
+                <div>
+                  <h4 className="font-semibold mb-2">Values</h4>
+                  <div className="flex flex-wrap gap-2">
+                    {viewingProfile.values.map((value) => (
+                      <Badge 
+                        key={value} 
+                        variant="outline"
+                        className={userProfile?.values.includes(value) ? "bg-green-500/10 text-green-700 dark:text-green-300 border-green-500/20" : ""}
+                      >
+                        {value}
+                        {userProfile?.values.includes(value) && <Sparkles className="h-3 w-3 ml-1" />}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+                
+                <div>
+                  <h4 className="font-semibold mb-2">Interests</h4>
+                  <div className="flex flex-wrap gap-2">
+                    {viewingProfile.interests.map((interest) => (
+                      <Badge key={interest} variant="secondary">{interest}</Badge>
+                    ))}
+                  </div>
+                </div>
+                
+                <div className="flex gap-2 pt-4">
+                  <Button 
+                    className="flex-1 bg-green-600 hover:bg-green-700"
+                    onClick={() => {
+                      const side = duelPair?.[0].id === viewingProfile.id ? "left" : "right";
+                      setViewingProfile(null);
+                      handleSpark(viewingProfile, side);
+                    }}
+                    data-testid="button-spark-modal"
+                  >
+                    <Flame className="h-4 w-4 mr-2" />
+                    Spark
+                  </Button>
+                  <Button 
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => {
+                      const side = duelPair?.[0].id === viewingProfile.id ? "left" : "right";
+                      setViewingProfile(null);
+                      handleFizzle(viewingProfile, side);
+                    }}
+                    data-testid="button-fizzle-modal"
+                  >
+                    <ThumbsDown className="h-4 w-4 mr-2" />
+                    Fizzle
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
