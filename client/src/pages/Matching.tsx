@@ -21,6 +21,7 @@ interface DuelProfile {
   avatarUrl: string;
   country: string;
   languages: string[];
+  gender?: string;
 }
 
 const ALL_PROFILES: DuelProfile[] = [
@@ -34,7 +35,8 @@ const ALL_PROFILES: DuelProfile[] = [
     values: ["Honesty", "Adventure", "Creativity"],
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=sarah123",
     country: "United States",
-    languages: ["English", "Mandarin"]
+    languages: ["English", "Mandarin"],
+    gender: "women"
   },
   {
     id: 2,
@@ -46,7 +48,8 @@ const ALL_PROFILES: DuelProfile[] = [
     values: ["Family", "Empathy", "Sustainability"],
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=marcus456",
     country: "United States",
-    languages: ["English", "Spanish", "French"]
+    languages: ["English", "Spanish", "French"],
+    gender: "men"
   },
   {
     id: 3,
@@ -58,7 +61,8 @@ const ALL_PROFILES: DuelProfile[] = [
     values: ["Creativity", "Honesty", "Adventure"],
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=elena789",
     country: "Mexico",
-    languages: ["Spanish", "English"]
+    languages: ["Spanish", "English"],
+    gender: "women"
   },
   {
     id: 4,
@@ -70,7 +74,8 @@ const ALL_PROFILES: DuelProfile[] = [
     values: ["Honesty", "Growth", "Family"],
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=james101",
     country: "United States",
-    languages: ["English", "Korean"]
+    languages: ["English", "Korean"],
+    gender: "men"
   },
   {
     id: 5,
@@ -82,7 +87,8 @@ const ALL_PROFILES: DuelProfile[] = [
     values: ["Sustainability", "Ambition", "Empathy"],
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=mia202",
     country: "Canada",
-    languages: ["English", "French"]
+    languages: ["English", "French"],
+    gender: "women"
   },
   {
     id: 6,
@@ -94,7 +100,8 @@ const ALL_PROFILES: DuelProfile[] = [
     values: ["Creativity", "Family", "Trust"],
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=david303",
     country: "Japan",
-    languages: ["Japanese", "English", "Korean"]
+    languages: ["Japanese", "English", "Korean"],
+    gender: "men"
   }
 ];
 
@@ -104,6 +111,7 @@ interface UserProfile {
   location: string;
   country?: string;
   languages?: string[];
+  genderPreference?: string[];
 }
 
 function getSharedLanguages(userLangs: string[], profileLangs: string[]): string[] {
@@ -116,14 +124,27 @@ function filterProfilesByPreferences(profiles: DuelProfile[], userProfile: UserP
   console.log("[FILTER] ===================");
   console.log("[FILTER] User country:", userProfile.country || "not set");
   console.log("[FILTER] User languages:", userProfile.languages || []);
+  console.log("[FILTER] User gender preference:", userProfile.genderPreference || ["all"]);
   
   let filtered = profiles;
   
-  if (userProfile.languages && userProfile.languages.length > 0) {
+  const genderPref = userProfile.genderPreference || ["all"];
+  if (!genderPref.includes("all") && genderPref.length > 0) {
     filtered = filtered.filter(p => {
+      if (!p.gender) return true;
+      return genderPref.includes(p.gender);
+    });
+    console.log("[FILTER] After gender filter:", filtered.length, "profiles");
+  }
+  
+  if (userProfile.languages && userProfile.languages.length > 0) {
+    const langFiltered = filtered.filter(p => {
       const shared = getSharedLanguages(userProfile.languages!, p.languages);
       return shared.length > 0;
     });
+    if (langFiltered.length >= 2) {
+      filtered = langFiltered;
+    }
     console.log("[FILTER] After language filter:", filtered.length, "profiles");
   }
   

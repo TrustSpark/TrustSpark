@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User, Save, X, Check, Camera, Upload, Loader2, Mic, Play, Pause, Trash2, Share2, Users, Copy, Square } from "lucide-react";
+import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User, Save, X, Check, Camera, Upload, Loader2, Mic, Play, Pause, Trash2, Share2, Users, Copy, Square, Heart } from "lucide-react";
 import { auth, db, storage, markFirebaseAuthFailed } from "@/lib/firebase";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
@@ -26,7 +26,16 @@ interface ProfileData {
   country?: string;
   languages?: string[];
   voiceIntroUrl?: string;
+  gender?: string;
+  genderPreference?: string[];
 }
+
+const GENDER_OPTIONS = [
+  { value: "men", label: "Men", icon: "♂" },
+  { value: "women", label: "Women", icon: "♀" },
+  { value: "nonbinary", label: "Non-binary", icon: "⚧" },
+  { value: "all", label: "All", icon: "∀" }
+];
 
 const ALL_INTERESTS = ["Hiking", "Travel", "Cooking", "Music", "Art", "Reading", "Gaming", "Fitness", "Photography", "Tech", "Coffee", "Yoga"];
 const ALL_VALUES = ["Honesty", "Adventure", "Creativity", "Family", "Empathy", "Sustainability", "Ambition", "Trust", "Growth", "Independence"];
@@ -62,6 +71,8 @@ export default function Profile() {
   const [editCountry, setEditCountry] = useState<string>("");
   const [editLanguages, setEditLanguages] = useState<string[]>([]);
   const [editVoiceIntroUrl, setEditVoiceIntroUrl] = useState<string>("");
+  const [editGender, setEditGender] = useState<string>("");
+  const [editGenderPreference, setEditGenderPreference] = useState<string[]>(["all"]);
 
   useEffect(() => {
     console.log("[PROFILE] ===================");
@@ -131,6 +142,8 @@ export default function Profile() {
     setEditCountry(p.country || "");
     setEditLanguages(p.languages || []);
     setEditVoiceIntroUrl(p.voiceIntroUrl || "");
+    setEditGender(p.gender || "");
+    setEditGenderPreference(p.genderPreference || ["all"]);
   };
 
   const startEditing = () => {
@@ -167,6 +180,23 @@ export default function Profile() {
         ? prev.filter(v => v !== value)
         : [...prev, value]
     );
+  };
+
+  const toggleGenderPreference = (pref: string) => {
+    console.log("[PROFILE] Toggle gender preference:", pref);
+    if (pref === "all") {
+      setEditGenderPreference(["all"]);
+    } else {
+      setEditGenderPreference(prev => {
+        const filtered = prev.filter(p => p !== "all");
+        if (filtered.includes(pref)) {
+          const result = filtered.filter(p => p !== pref);
+          return result.length === 0 ? ["all"] : result;
+        } else {
+          return [...filtered, pref];
+        }
+      });
+    }
   };
 
   const toggleLanguage = (language: string) => {
@@ -539,6 +569,8 @@ export default function Profile() {
     console.log("[SAVE] Country:", editCountry);
     console.log("[SAVE] Languages:", editLanguages);
     console.log("[SAVE] Voice Intro:", editVoiceIntroUrl ? "SET" : "NOT SET");
+    console.log("[SAVE] Gender:", editGender);
+    console.log("[SAVE] Gender Preference:", editGenderPreference);
     
     setIsSaving(true);
 
@@ -553,7 +585,9 @@ export default function Profile() {
       avatarUrl: editPhotoUrl || profile?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${Math.random()}`,
       country: editCountry || undefined,
       languages: editLanguages.length > 0 ? editLanguages : undefined,
-      voiceIntroUrl: editVoiceIntroUrl || undefined
+      voiceIntroUrl: editVoiceIntroUrl || undefined,
+      gender: editGender || undefined,
+      genderPreference: editGenderPreference.length > 0 ? editGenderPreference : ["all"]
     };
 
     localStorage.setItem("temp_profile", JSON.stringify(updatedProfile));
@@ -870,6 +904,35 @@ export default function Profile() {
                     >
                       {editLanguages.includes(language) && <Check className="h-3 w-3 mr-1" />}
                       {language}
+                    </Badge>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Heart className="h-5 w-5" />
+                  Show Me (Gender Preference)
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground mb-3">
+                  Select who you'd like to see in your matches
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {GENDER_OPTIONS.map((option) => (
+                    <Badge 
+                      key={option.value}
+                      variant={editGenderPreference.includes(option.value) ? "default" : "outline"}
+                      className={`cursor-pointer ${editGenderPreference.includes(option.value) ? "" : "opacity-60"}`}
+                      onClick={() => toggleGenderPreference(option.value)}
+                      data-testid={`badge-gender-pref-${option.value}`}
+                    >
+                      {editGenderPreference.includes(option.value) && <Check className="h-3 w-3 mr-1" />}
+                      <span className="mr-1">{option.icon}</span>
+                      {option.label}
                     </Badge>
                   ))}
                 </div>
