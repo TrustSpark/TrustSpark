@@ -3,8 +3,9 @@ import { motion, useMotionValue, useTransform, PanInfo } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Heart, X, User, MessageCircle, MapPin, Sparkles } from "lucide-react";
+import { Heart, X, User, MessageCircle, MapPin } from "lucide-react";
 import { useLocation } from "wouter";
+import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
 
 interface DummyMatch {
   id: number;
@@ -252,7 +253,12 @@ export default function Matching() {
       <header className="sticky top-0 z-50 bg-background/95 backdrop-blur border-b p-4">
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-primary" />
+            <img 
+              src={trustsparkLogo} 
+              alt="TrustSpark" 
+              className="h-8 w-auto object-contain"
+              data-testid="img-logo"
+            />
             <h1 className="text-xl font-bold">Your Matches</h1>
           </div>
           <Button variant="outline" size="sm" onClick={() => setLocation("/profile")} data-testid="button-view-profile">
@@ -292,7 +298,11 @@ export default function Matching() {
           </>
         ) : (
           <div className="text-center py-12">
-            <Sparkles className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+            <img 
+              src={trustsparkLogo} 
+              alt="TrustSpark" 
+              className="h-16 w-auto object-contain mx-auto mb-4"
+            />
             <h2 className="text-xl font-bold mb-2">No More Matches</h2>
             <p className="text-muted-foreground mb-6">
               You've seen everyone! Check back later for new people.

@@ -9,6 +9,7 @@ import { clsx } from "clsx";
 import { auth, db } from "@/lib/firebase";
 import { signInAnonymously } from "firebase/auth";
 import { doc, setDoc } from "firebase/firestore";
+import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
 
 const formSchema = z.object({
   age: z.coerce.number().min(18, "Must be at least 18"),
@@ -189,6 +190,14 @@ export default function Onboarding() {
 
   return (
     <div className="min-h-screen bg-background p-6 flex flex-col justify-center max-w-md mx-auto">
+      <div className="flex justify-center mb-6">
+        <img 
+          src={trustsparkLogo} 
+          alt="TrustSpark" 
+          className="h-16 w-auto object-contain"
+          data-testid="img-logo"
+        />
+      </div>
       <div className="mb-8">
         <div className="flex items-center justify-between mb-2">
           {stepLabels.map((label, index) => (

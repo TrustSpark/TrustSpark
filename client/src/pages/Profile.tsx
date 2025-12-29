@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User } from "lucide-react";
+import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
 
 interface ProfileData {
   age?: number;
@@ -73,6 +74,12 @@ export default function Profile() {
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
+          <img 
+            src={trustsparkLogo} 
+            alt="TrustSpark" 
+            className="h-8 w-auto object-contain"
+            data-testid="img-logo"
+          />
           <h1 className="text-xl font-bold flex-1">Your Profile</h1>
           <Button variant="outline" size="sm" data-testid="button-edit-profile">
             <Edit2 className="mr-2 h-4 w-4" />
