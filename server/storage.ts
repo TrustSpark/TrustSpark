@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { profiles, matches, users, type Profile, type InsertProfile, type Match, type InsertMatch } from "@shared/schema";
-import { eq, and, or, ne, notInArray } from "drizzle-orm";
+import { eq, and, or, ne, notInArray, sql } from "drizzle-orm";
 
 export interface IStorage {
   getProfile(userId: string): Promise<Profile | undefined>;
@@ -110,7 +110,7 @@ export class DatabaseStorage implements IStorage {
     })
     .from(profiles)
     .innerJoin(users, eq(profiles.userId, users.id))
-    .where(sql`${profiles.userId} IN ${friendIds}`);
+    .where(sql`${profiles.userId} IN (${friendIds})`);
 
     return friends.map(item => ({ ...item.profile, user: item.user }));
   }

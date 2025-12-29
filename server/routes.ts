@@ -18,7 +18,7 @@ export async function registerRoutes(
   // Profile Routes
   app.get(api.profiles.me.path, async (req, res) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
-    const userId = (req.user as any).claims.sub;
+    const userId = (req.user as any).id;
     const profile = await storage.getProfile(userId);
     if (!profile) return res.sendStatus(404);
     res.json(profile);
@@ -26,7 +26,7 @@ export async function registerRoutes(
 
   app.post(api.profiles.create.path, async (req, res) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
-    const userId = (req.user as any).claims.sub;
+    const userId = (req.user as any).id;
     try {
       const input = api.profiles.create.input.parse({ ...req.body, userId });
       const profile = await storage.createProfile(input);
@@ -38,7 +38,7 @@ export async function registerRoutes(
 
   app.put(api.profiles.update.path, async (req, res) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
-    const userId = (req.user as any).claims.sub;
+    const userId = (req.user as any).id;
     const input = api.profiles.update.input.parse(req.body);
     const profile = await storage.updateProfile(userId, input);
     res.json(profile);
@@ -46,14 +46,14 @@ export async function registerRoutes(
 
   app.get(api.profiles.feed.path, async (req, res) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
-    const userId = (req.user as any).claims.sub;
+    const userId = (req.user as any).id;
     const feed = await storage.getFeed(userId);
     res.json(feed);
   });
 
   app.post(api.profiles.verify.path, async (req, res) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
-    const userId = (req.user as any).claims.sub;
+    const userId = (req.user as any).id;
     await storage.verifyProfile(userId);
     res.json({ success: true });
   });
@@ -61,7 +61,7 @@ export async function registerRoutes(
   // Matching Routes
   app.post(api.matches.swipe.path, async (req, res) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
-    const userId = (req.user as any).claims.sub;
+    const userId = (req.user as any).id;
     const { targetId, action } = req.body;
 
     if (action === 'pass') {
@@ -110,7 +110,7 @@ export async function registerRoutes(
 
   app.get(api.matches.list.path, async (req, res) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
-    const userId = (req.user as any).claims.sub;
+    const userId = (req.user as any).id;
     const matches = await storage.getMatches(userId);
     res.json(matches);
   });

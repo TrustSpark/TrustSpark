@@ -20,16 +20,23 @@ import NotFound from "@/pages/NotFound";
 function ProtectedRoute({ component: Component, path }: { component: React.ComponentType, path: string }) {
   const { isAuthenticated, isLoading } = useAuth();
   const { data: profile, isLoading: isProfileLoading } = useMyProfile();
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      // Redirect to landing if not logged in
-      // We don't redirect here because Landing IS the home page for unauth
-      // But for protected routes, we might want to trigger login flow
       window.location.href = "/api/login";
     }
   }, [isAuthenticated, isLoading]);
+
+  useEffect(() => {
+    if (isAuthenticated && !isProfileLoading) {
+      if (!profile && path !== "/onboarding") {
+        setLocation("/onboarding");
+      } else if (profile && path === "/onboarding") {
+        setLocation("/matches");
+      }
+    }
+  }, [isAuthenticated, isProfileLoading, profile, path, setLocation]);
 
   if (isLoading || (isAuthenticated && isProfileLoading)) {
     return (
@@ -39,19 +46,11 @@ function ProtectedRoute({ component: Component, path }: { component: React.Compo
     );
   }
 
-  if (!isAuthenticated) return null; // Will redirect via effect
+  if (!isAuthenticated) return null;
 
-  // If user has no profile, force them to onboarding (unless they are already there)
-  if (isAuthenticated && !profile && path !== "/onboarding") {
-    setLocation("/onboarding");
-    return null;
-  }
-
-  // If user HAS profile and tries to go to onboarding, send to matches
-  if (isAuthenticated && profile && path === "/onboarding") {
-    setLocation("/matches");
-    return null;
-  }
+  // Prevent flash of content during redirect
+  if (isAuthenticated && !profile && path !== "/onboarding") return null;
+  if (isAuthenticated && profile && path === "/onboarding") return null;
 
   return <Component />;
 }
