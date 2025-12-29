@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { NavBar } from "@/components/NavBar";
-import { Loader2, MessageCircle, Heart, Star, Users, RefreshCw } from "lucide-react";
+import { Loader2, MessageCircle, Heart, Star, Users, RefreshCw, User } from "lucide-react";
 import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -94,15 +94,25 @@ export default function Matches() {
               <p className="text-xs text-muted-foreground">{matches.length} connections</p>
             </div>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleFindMatches}
-            data-testid="button-find-matches"
-          >
-            <Users className="h-4 w-4 mr-2" />
-            Find More
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setLocation("/profile")}
+              data-testid="button-edit-profile"
+            >
+              <User className="h-5 w-5" />
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleFindMatches}
+              data-testid="button-find-matches"
+            >
+              <Users className="h-4 w-4 mr-2" />
+              Find More
+            </Button>
+          </div>
         </div>
       </header>
 
