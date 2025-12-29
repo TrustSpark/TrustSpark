@@ -4,6 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User } from "lucide-react";
+import { auth, db } from "@/lib/firebase";
+import { doc, getDoc } from "firebase/firestore";
+import { signInAnonymously } from "firebase/auth";
 import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
 
 interface ProfileData {
@@ -24,21 +27,54 @@ export default function Profile() {
   useEffect(() => {
     console.log("=== PROFILE PAGE LOADED ===");
     
-    // Try to load from localStorage first
-    const storedProfile = localStorage.getItem("temp_profile");
-    if (storedProfile) {
+    const loadProfile = async () => {
       try {
-        const parsed = JSON.parse(storedProfile);
-        console.log("Loaded profile from localStorage:", parsed);
-        setProfile(parsed);
+        let user = auth.currentUser;
+        if (!user) {
+          console.log("No user, attempting anonymous sign-in...");
+          try {
+            const cred = await signInAnonymously(auth);
+            user = cred.user;
+          } catch (authErr) {
+            console.error("Auth error:", authErr);
+          }
+        }
+        
+        if (user) {
+          console.log("Loading profile from Firestore for:", user.uid);
+          const docRef = doc(db, "profiles", user.uid);
+          const docSnap = await getDoc(docRef);
+          
+          if (docSnap.exists()) {
+            const firestoreProfile = docSnap.data() as ProfileData;
+            console.log("Loaded profile from Firestore:", firestoreProfile);
+            setProfile(firestoreProfile);
+            setIsLoading(false);
+            return;
+          }
+        }
       } catch (err) {
-        console.error("Failed to parse stored profile:", err);
+        console.error("Firestore load error:", err);
       }
-    } else {
-      console.log("No profile found in localStorage");
-    }
+      
+      console.log("Falling back to localStorage...");
+      const storedProfile = localStorage.getItem("temp_profile");
+      if (storedProfile) {
+        try {
+          const parsed = JSON.parse(storedProfile);
+          console.log("Loaded profile from localStorage:", parsed);
+          setProfile(parsed);
+        } catch (err) {
+          console.error("Failed to parse stored profile:", err);
+        }
+      } else {
+        console.log("No profile found");
+      }
+      
+      setIsLoading(false);
+    };
     
-    setIsLoading(false);
+    loadProfile();
   }, []);
 
   if (isLoading) {
@@ -81,7 +117,12 @@ export default function Profile() {
             data-testid="img-logo"
           />
           <h1 className="text-xl font-bold flex-1">Your Profile</h1>
-          <Button variant="outline" size="sm" data-testid="button-edit-profile">
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={() => setLocation("/onboarding")}
+            data-testid="button-edit-profile"
+          >
             <Edit2 className="mr-2 h-4 w-4" />
             Edit
           </Button>
