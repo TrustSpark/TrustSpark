@@ -109,12 +109,20 @@ export default function Onboarding() {
     return true;
   };
 
+  const validateStep4 = (): boolean => {
+    if (watchedGenderPreference.length === 0) {
+      setStepError("Please select at least one preference");
+      return false;
+    }
+    return true;
+  };
+
   const onSubmit = async (data: FormData) => {
     console.log("=== FINISH PROFILE CLICKED ===");
     console.log("Form data:", data);
     
-    if (!validateStep3()) {
-      console.log("Validation failed: No values selected");
+    if (!validateStep4()) {
+      console.log("Validation failed: No gender preference selected");
       return;
     }
     
@@ -197,6 +205,11 @@ export default function Onboarding() {
     
     if (step === 2 && !validateStep2()) {
       console.log("Step 2 validation failed");
+      return;
+    }
+    
+    if (step === 3 && !validateStep3()) {
+      console.log("Step 3 validation failed");
       return;
     }
     
