@@ -91,11 +91,11 @@ function Router() {
       <Route path="/messages/:id">
         <ProtectedRoute component={Chat} path="/messages/:id" />
       </Route>
-      <Route path="/profile">
-        <ProtectedRoute component={Profile} path="/profile" />
-      </Route>
       <Route path="/matching">
         <Matching />
+      </Route>
+      <Route path="/profile">
+        <Profile />
       </Route>
 
       {/* 404 */}

@@ -1,110 +1,209 @@
-import { useMyProfile, useVerifyProfile } from "@/hooks/use-profiles";
-import { useAuth } from "@/hooks/use-auth";
-import { NavBar } from "@/components/NavBar";
-import { Button } from "@/components/Button";
-import { VerifiedBadge } from "@/components/Badge";
-import { Loader2, LogOut, ShieldCheck, Edit2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User } from "lucide-react";
+
+interface ProfileData {
+  age?: number;
+  location?: string;
+  bio?: string;
+  interests?: string[];
+  values?: string[];
+  avatarUrl?: string;
+  isVerified?: boolean;
+}
 
 export default function Profile() {
-  const { data: profile, isLoading } = useMyProfile();
-  const { user, logout } = useAuth();
-  const verifyProfile = useVerifyProfile();
+  const [, setLocation] = useLocation();
+  const [profile, setProfile] = useState<ProfileData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  if (isLoading) return <div className="h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
+  useEffect(() => {
+    console.log("=== PROFILE PAGE LOADED ===");
+    
+    // Try to load from localStorage first
+    const storedProfile = localStorage.getItem("temp_profile");
+    if (storedProfile) {
+      try {
+        const parsed = JSON.parse(storedProfile);
+        console.log("Loaded profile from localStorage:", parsed);
+        setProfile(parsed);
+      } catch (err) {
+        console.error("Failed to parse stored profile:", err);
+      }
+    } else {
+      console.log("No profile found in localStorage");
+    }
+    
+    setIsLoading(false);
+  }, []);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <div className="min-h-screen bg-background p-6 flex flex-col items-center justify-center text-center">
+        <User className="h-16 w-16 text-muted-foreground mb-4" />
+        <h2 className="text-xl font-bold mb-2">No Profile Found</h2>
+        <p className="text-muted-foreground mb-6">Complete onboarding to create your profile.</p>
+        <Button onClick={() => setLocation("/onboarding")} data-testid="button-create-profile">
+          Create Profile
+        </Button>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-background pb-20">
-      <div className="relative h-64 bg-muted">
-        {/* Banner/Header Image - Unsplash nature/abstract */}
-        <img 
-          src="https://images.unsplash.com/photo-1614850523060-8da1d56ae167?w=1000&q=80"
-          alt="Banner"
-          className="w-full h-full object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/20 to-black/60" />
-        
-        <div className="absolute -bottom-16 left-6 flex items-end">
-          <div className="w-32 h-32 rounded-full border-4 border-background overflow-hidden bg-white shadow-xl">
-            <img 
-              src={profile?.avatarUrl || "https://api.dicebear.com/7.x/avataaars/svg"}
-              alt="Avatar"
-              className="w-full h-full object-cover"
-            />
-          </div>
+    <div className="min-h-screen bg-background pb-8">
+      <header className="sticky top-0 z-50 bg-background/95 backdrop-blur border-b p-4">
+        <div className="max-w-2xl mx-auto flex items-center gap-4">
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            onClick={() => setLocation("/matching")}
+            data-testid="button-back-to-matching"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <h1 className="text-xl font-bold flex-1">Your Profile</h1>
+          <Button variant="outline" size="sm" data-testid="button-edit-profile">
+            <Edit2 className="mr-2 h-4 w-4" />
+            Edit
+          </Button>
         </div>
-      </div>
+      </header>
 
-      <div className="mt-20 px-6 space-y-6">
-        <div>
-          <div className="flex justify-between items-start">
-            <div>
-              <h1 className="text-3xl font-bold font-display flex items-center gap-2">
-                {user?.firstName} {user?.lastName}
-                {profile?.isVerified && <VerifiedBadge />}
-              </h1>
-              <p className="text-muted-foreground">{profile?.age} • {profile?.location}</p>
+      <div className="container mx-auto p-4 max-w-2xl space-y-6">
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-start gap-4">
+              <div className="w-20 h-20 rounded-full overflow-hidden bg-muted border-2 border-primary/20 shrink-0">
+                <img 
+                  src={profile.avatarUrl || "https://api.dicebear.com/7.x/avataaars/svg?seed=default"}
+                  alt="Your avatar"
+                  className="w-full h-full object-cover"
+                  data-testid="img-profile-avatar"
+                />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-2xl font-bold" data-testid="text-profile-name">Your Profile</h2>
+                  {profile.isVerified && (
+                    <Badge className="bg-primary/10 text-primary border-primary/20" data-testid="badge-verified">
+                      <ShieldCheck className="mr-1 h-3 w-3" />
+                      Verified
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground flex-wrap">
+                  {profile.age && (
+                    <span className="flex items-center gap-1" data-testid="text-profile-age">
+                      <Calendar className="h-4 w-4" />
+                      {profile.age} years old
+                    </span>
+                  )}
+                  {profile.location && (
+                    <span className="flex items-center gap-1" data-testid="text-profile-location">
+                      <MapPin className="h-4 w-4" />
+                      {profile.location}
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
-            <Button size="sm" variant="outline" className="rounded-full gap-2">
-              <Edit2 size={14} />
-              Edit
-            </Button>
-          </div>
-          
-          <p className="mt-4 text-foreground/80 leading-relaxed">
-            {profile?.bio || "No bio yet."}
-          </p>
-        </div>
 
-        <div className="space-y-4">
-          <h3 className="font-bold text-lg">Values</h3>
-          <div className="flex flex-wrap gap-2">
-            {profile?.values?.map((value: string) => (
-              <span key={value} className="px-3 py-1.5 bg-secondary/10 text-secondary rounded-lg text-sm font-medium border border-secondary/20">
-                {value}
-              </span>
-            ))}
-          </div>
-        </div>
+            {profile.bio && (
+              <div className="mt-6">
+                <h3 className="text-sm font-medium text-muted-foreground mb-2">About</h3>
+                <p className="text-foreground leading-relaxed" data-testid="text-profile-bio">
+                  {profile.bio}
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-        <div className="space-y-4">
-          <h3 className="font-bold text-lg">Interests</h3>
-          <div className="flex flex-wrap gap-2">
-            {profile?.interests?.map((interest: string) => (
-              <span key={interest} className="px-3 py-1.5 bg-muted text-muted-foreground rounded-lg text-sm border border-border">
-                {interest}
-              </span>
-            ))}
-          </div>
-        </div>
+        {profile.values && profile.values.length > 0 && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg">Core Values</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-2">
+                {profile.values.map((value) => (
+                  <Badge 
+                    key={value} 
+                    variant="secondary" 
+                    className="bg-secondary/10 text-secondary border-secondary/20"
+                    data-testid={`badge-value-${value.toLowerCase()}`}
+                  >
+                    {value}
+                  </Badge>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
-        {!profile?.isVerified && (
-          <div className="bg-primary/5 border border-primary/20 p-4 rounded-2xl flex items-center justify-between">
-            <div>
-              <h4 className="font-bold text-primary">Get Verified</h4>
-              <p className="text-xs text-primary/80">Confirm your identity for trust.</p>
-            </div>
-            <Button 
-              size="sm" 
-              onClick={() => verifyProfile.mutate()}
-              isLoading={verifyProfile.isPending}
-            >
-              <ShieldCheck size={16} className="mr-1" />
-              Verify
-            </Button>
-          </div>
+        {profile.interests && profile.interests.length > 0 && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg">Interests</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-2">
+                {profile.interests.map((interest) => (
+                  <Badge 
+                    key={interest} 
+                    variant="outline"
+                    data-testid={`badge-interest-${interest.toLowerCase()}`}
+                  >
+                    {interest}
+                  </Badge>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {!profile.isVerified && (
+          <Card className="border-primary/20 bg-primary/5">
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="font-bold text-primary flex items-center gap-2">
+                    <ShieldCheck className="h-5 w-5" />
+                    Get Verified
+                  </h3>
+                  <p className="text-sm text-primary/80 mt-1">
+                    Verify your profile to build trust with matches.
+                  </p>
+                </div>
+                <Button size="sm" data-testid="button-verify">
+                  Verify Now
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         )}
 
         <Button 
-          variant="ghost" 
-          className="w-full text-destructive hover:text-destructive hover:bg-destructive/10"
-          onClick={() => logout()}
+          variant="outline" 
+          className="w-full"
+          onClick={() => setLocation("/matching")}
+          data-testid="button-back-matching"
         >
-          <LogOut size={16} className="mr-2" />
-          Sign Out
+          Back to Matches
         </Button>
       </div>
-
-      <NavBar />
     </div>
   );
 }
