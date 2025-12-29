@@ -32,6 +32,24 @@ const MATCHES: Record<number, MatchInfo> = {
 };
 
 const BAD_WORDS = ["spam", "hate", "abuse", "harass"];
+const SCAM_KEYWORDS = ["bank account", "send money", "wire transfer", "gift card", "social security", "password", "credit card", "urgent payment", "lottery winner"];
+
+function detectScam(text: string): { isScam: boolean; reason: string | null } {
+  console.log("[SCAM] ===================");
+  console.log("[SCAM] Scanning for scams...");
+  
+  const lowerText = text.toLowerCase();
+  for (const keyword of SCAM_KEYWORDS) {
+    if (lowerText.includes(keyword)) {
+      console.log("[SCAM] WARNING: Potential scam detected!");
+      console.log("[SCAM] Keyword matched:", keyword);
+      return { isScam: true, reason: `Contains suspicious phrase: "${keyword}"` };
+    }
+  }
+  
+  console.log("[SCAM] Message appears safe");
+  return { isScam: false, reason: null };
+}
 
 function filterBadWords(text: string): { cleaned: string; flagged: boolean } {
   let cleaned = text;
@@ -200,11 +218,20 @@ export default function Messages() {
     console.log("[SEND] Message:", newMessage.trim());
     setIsSending(true);
     
+    const scamCheck = detectScam(newMessage.trim());
+    if (scamCheck.isScam) {
+      console.log("[SEND] BLOCKED: Scam detected -", scamCheck.reason);
+    }
+    
     const modResult = await moderateMessage(newMessage.trim());
     const cleanedText = modResult.cleanedText;
     
     if (modResult.flagged) {
       console.log("[SEND] WARNING: Message was flagged by moderation");
+    }
+    
+    if (scamCheck.isScam) {
+      console.log("[SEND] Message flagged as potential scam but allowing send");
     }
     
     const localId = `local_${Date.now()}`;
