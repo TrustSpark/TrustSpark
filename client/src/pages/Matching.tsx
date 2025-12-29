@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Heart, X, User, MessageCircle, MapPin, RefreshCw, Sparkles, Flame, ThumbsDown, Globe, Languages, Undo2 } from "lucide-react";
+import { Heart, X, User, MessageCircle, MapPin, RefreshCw, Sparkles, Flame, ThumbsDown, Globe, Languages, Undo2, Play, Pause, Volume2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { db, isFirebaseConfigured } from "@/lib/firebase";
@@ -22,6 +22,7 @@ interface DuelProfile {
   country: string;
   languages: string[];
   gender?: string;
+  voiceIntroUrl?: string;
 }
 
 const ALL_PROFILES: DuelProfile[] = [
@@ -308,7 +309,44 @@ export default function Matching() {
   const [viewingProfile, setViewingProfile] = useState<DuelProfile | null>(null);
   const [undoState, setUndoState] = useState<UndoState | null>(null);
   const [showUndo, setShowUndo] = useState(false);
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [audioRef, setAudioRef] = useState<HTMLAudioElement | null>(null);
   const { toast } = useToast();
+
+  const handlePlayVoiceIntro = (url: string) => {
+    if (audioRef) {
+      audioRef.pause();
+      setAudioRef(null);
+      setIsPlayingAudio(false);
+      return;
+    }
+    
+    const audio = new Audio(url);
+    audio.onended = () => {
+      setIsPlayingAudio(false);
+      setAudioRef(null);
+    };
+    audio.onerror = () => {
+      toast({
+        title: "Playback Error",
+        description: "Could not play voice intro",
+        variant: "destructive"
+      });
+      setIsPlayingAudio(false);
+      setAudioRef(null);
+    };
+    audio.play();
+    setAudioRef(audio);
+    setIsPlayingAudio(true);
+  };
+
+  useEffect(() => {
+    if (!viewingProfile && audioRef) {
+      audioRef.pause();
+      setAudioRef(null);
+      setIsPlayingAudio(false);
+    }
+  }, [viewingProfile]);
 
   const loadProfilesFromFirestore = async (): Promise<DuelProfile[]> => {
     console.log("[FIRESTORE] Loading profiles...");
@@ -349,7 +387,8 @@ export default function Matching() {
             values: data.values || [],
             avatarUrl: data.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${doc.id}`,
             country: data.country || "",
-            languages: data.languages || ["English"]
+            languages: data.languages || ["English"],
+            voiceIntroUrl: data.voiceIntroUrl || undefined
           });
         }
       });
@@ -919,6 +958,35 @@ export default function Matching() {
               </DialogHeader>
               
               <div className="space-y-4 mt-4">
+                {viewingProfile.voiceIntroUrl && (
+                  <div className="bg-muted/50 rounded-lg p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Volume2 className="h-4 w-4 text-primary" />
+                        <span className="text-sm font-medium">Voice Intro</span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant={isPlayingAudio ? "default" : "outline"}
+                        onClick={() => handlePlayVoiceIntro(viewingProfile.voiceIntroUrl!)}
+                        data-testid="button-play-voice"
+                      >
+                        {isPlayingAudio ? (
+                          <>
+                            <Pause className="h-4 w-4 mr-1" />
+                            Stop
+                          </>
+                        ) : (
+                          <>
+                            <Play className="h-4 w-4 mr-1" />
+                            Play
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <h4 className="font-semibold mb-2">About</h4>
                   <p className="text-muted-foreground">{viewingProfile.bio}</p>
