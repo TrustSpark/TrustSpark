@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Heart, X, User, MessageCircle, MapPin, RefreshCw, Sparkles, Flame, ThumbsDown, Globe, Languages } from "lucide-react";
+import { Heart, X, User, MessageCircle, MapPin, RefreshCw, Sparkles, Flame, ThumbsDown, Globe, Languages, Undo2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { db, isFirebaseConfigured } from "@/lib/firebase";
@@ -186,10 +186,17 @@ function DuelCard({ profile, userProfile, onSpark, onFizzle, onViewProfile, isSe
 
   return (
     <Card 
-      className={`relative flex flex-col h-full transition-all duration-300 ${
-        isSelected === "spark" ? "ring-2 ring-green-500 bg-green-500/5" : 
-        isSelected === "fizzle" ? "ring-2 ring-red-500/50 bg-red-500/5 opacity-60" : ""
+      className={`relative flex flex-col h-full transition-all duration-500 ${
+        isSelected === "spark" 
+          ? "ring-4 ring-green-500 bg-green-500/10 scale-[1.02] shadow-lg shadow-green-500/20" 
+          : isSelected === "fizzle" 
+            ? "ring-2 ring-red-500/60 bg-red-500/10 opacity-50 scale-95" 
+            : ""
       }`}
+      style={{
+        animation: isSelected === "spark" ? "sparkPulse 0.6s ease-out" : 
+                   isSelected === "fizzle" ? "fizzleFade 0.4s ease-out" : "none"
+      }}
       data-testid={`card-duel-${side}`}
     >
       <CardHeader className="pb-2">
@@ -279,6 +286,14 @@ function DuelCard({ profile, userProfile, onSpark, onFizzle, onViewProfile, isSe
   );
 }
 
+interface UndoState {
+  action: "spark" | "fizzle";
+  profile: DuelProfile;
+  side: "left" | "right";
+  previousPair: [DuelProfile, DuelProfile];
+  timestamp: number;
+}
+
 export default function Matching() {
   const [, setLocation] = useLocation();
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -291,6 +306,8 @@ export default function Matching() {
   const [isLoading, setIsLoading] = useState(true);
   const [keptProfile, setKeptProfile] = useState<DuelProfile | null>(null);
   const [viewingProfile, setViewingProfile] = useState<DuelProfile | null>(null);
+  const [undoState, setUndoState] = useState<UndoState | null>(null);
+  const [showUndo, setShowUndo] = useState(false);
   const { toast } = useToast();
 
   const loadProfilesFromFirestore = async (): Promise<DuelProfile[]> => {
@@ -665,6 +682,18 @@ export default function Matching() {
     console.log("[FIZZLE] Fizzled:", profile.name, "(ID:", profile.id, ")");
     console.log("[FIZZLE] Side:", side);
     
+    if (duelPair) {
+      setUndoState({
+        action: "fizzle",
+        profile,
+        side,
+        previousPair: duelPair,
+        timestamp: Date.now()
+      });
+      setShowUndo(true);
+      setTimeout(() => setShowUndo(false), 3000);
+    }
+    
     if (side === "left") {
       setLeftSelection("fizzle");
     } else {
@@ -689,7 +718,23 @@ export default function Matching() {
         console.log("[FIZZLE] No other profile, loading fresh pair");
         loadNextPair(undefined, [profile.id]);
       }
-    }, 500);
+    }, 600);
+  };
+
+  const handleUndo = () => {
+    if (!undoState) return;
+    
+    console.log("[UNDO] Restoring previous pair");
+    setDuelPair(undoState.previousPair);
+    setLeftSelection(null);
+    setRightSelection(null);
+    setShowUndo(false);
+    setUndoState(null);
+    
+    toast({
+      title: "Undone",
+      description: "Action reversed",
+    });
   };
 
   const markProcessed = (profileId: number) => {
@@ -795,7 +840,18 @@ export default function Matching() {
               />
             </div>
 
-            <div className="mt-4 flex justify-center gap-4">
+            <div className="mt-4 flex justify-center gap-3 flex-wrap">
+              {showUndo && undoState && (
+                <Button
+                  variant="secondary"
+                  onClick={handleUndo}
+                  className="animate-pulse"
+                  data-testid="button-undo"
+                >
+                  <Undo2 className="h-4 w-4 mr-2" />
+                  Undo
+                </Button>
+              )}
               <Button
                 variant="outline"
                 onClick={() => {
@@ -806,7 +862,7 @@ export default function Matching() {
                       title: "Passed Both",
                       description: "Moving to the next pair",
                     });
-                    setTimeout(() => loadNextPair(undefined, [duelPair[0].id, duelPair[1].id]), 500);
+                    setTimeout(() => loadNextPair(undefined, [duelPair[0].id, duelPair[1].id]), 600);
                   }
                 }}
                 data-testid="button-pass-both"
