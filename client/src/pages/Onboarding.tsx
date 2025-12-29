@@ -49,17 +49,17 @@ export default function Onboarding() {
   };
 
   const onSubmit = (data: FormData) => {
-    console.log("Submitting profile data:", data);
-    createProfile.mutate(data, {
-      onSuccess: () => {
-        console.log("Profile created successfully");
-        queryClient.invalidateQueries({ queryKey: [api.profiles.me.path] });
-        setLocation("/matches");
-      },
-      onError: (error) => {
-        console.error("Failed to create profile:", error);
-      }
-    });
+    console.log("Mock-saving profile data to local storage:", data);
+    try {
+      localStorage.setItem("temp_profile", JSON.stringify(data));
+      console.log("Profile data saved to local storage successfully");
+      queryClient.invalidateQueries({ queryKey: [api.profiles.me.path] });
+      setLocation("/matching");
+    } catch (err) {
+      console.error("Error saving to local storage:", err);
+      // Fallback redirect even on error
+      setLocation("/matching");
+    }
   };
 
   const nextStep = () => setStep(s => s + 1);
