@@ -9,6 +9,8 @@ import { useCreateProfile } from "@/hooks/use-profiles";
 import { insertProfileSchema } from "@shared/schema";
 import { Loader2 } from "lucide-react";
 import { clsx } from "clsx";
+import { queryClient } from "@/lib/queryClient";
+import { api } from "@shared/routes";
 
 // Extended schema for form validation
 const formSchema = insertProfileSchema.extend({
@@ -47,8 +49,16 @@ export default function Onboarding() {
   };
 
   const onSubmit = (data: FormData) => {
+    console.log("Submitting profile data:", data);
     createProfile.mutate(data, {
-      onSuccess: () => setLocation("/matches"),
+      onSuccess: () => {
+        console.log("Profile created successfully");
+        queryClient.invalidateQueries({ queryKey: [api.profiles.me.path] });
+        setLocation("/matches");
+      },
+      onError: (error) => {
+        console.error("Failed to create profile:", error);
+      }
     });
   };
 

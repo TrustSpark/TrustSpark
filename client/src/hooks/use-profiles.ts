@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type InsertProfile, type Profile } from "@shared/routes";
+import { api } from "@shared/routes";
+import { type InsertProfile, type Profile } from "@shared/schema";
 import { useAuth } from "./use-auth";
 
 export function useMyProfile() {
