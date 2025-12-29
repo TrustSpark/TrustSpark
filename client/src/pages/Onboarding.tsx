@@ -14,8 +14,8 @@ const formSchema = z.object({
   age: z.coerce.number().min(18, "Must be at least 18"),
   location: z.string().min(1, "Location is required"),
   bio: z.string().optional(),
-  interests: z.array(z.string()),
-  values: z.array(z.string()),
+  interests: z.array(z.string()).min(1, "Select at least one interest"),
+  values: z.array(z.string()).min(1, "Select at least one value"),
   avatarUrl: z.string().optional(),
 });
 
@@ -29,8 +29,9 @@ export default function Onboarding() {
   const [step, setStep] = useState(1);
   const [, setLocation] = useLocation();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [stepError, setStepError] = useState<string | null>(null);
 
-  const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, setValue, watch, getValues, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       age: undefined,
@@ -45,19 +46,54 @@ export default function Onboarding() {
   const watchedInterests = watch("interests") || [];
   const watchedValues = watch("values") || [];
 
-  console.log("Current step:", step, "of", TOTAL_STEPS);
-
   const toggleItem = (field: "interests" | "values", item: string) => {
     const current = field === "interests" ? watchedInterests : watchedValues;
     const updated = current.includes(item)
       ? current.filter(i => i !== item)
       : [...current, item];
     setValue(field, updated);
+    setStepError(null);
+  };
+
+  const validateStep1 = (): boolean => {
+    const values = getValues();
+    if (!values.age || values.age < 18) {
+      setStepError("Please enter a valid age (18+)");
+      return false;
+    }
+    if (!values.location || values.location.trim() === "") {
+      setStepError("Please enter your location");
+      return false;
+    }
+    return true;
+  };
+
+  const validateStep2 = (): boolean => {
+    if (watchedInterests.length === 0) {
+      setStepError("Please select at least one interest");
+      return false;
+    }
+    return true;
+  };
+
+  const validateStep3 = (): boolean => {
+    if (watchedValues.length === 0) {
+      setStepError("Please select at least one value");
+      return false;
+    }
+    return true;
   };
 
   const onSubmit = async (data: FormData) => {
-    console.log("=== FORM SUBMITTED ===");
+    console.log("=== FINISH PROFILE CLICKED ===");
     console.log("Form data:", data);
+    
+    if (!validateStep3()) {
+      console.log("Validation failed: No values selected");
+      return;
+    }
+    
+    console.log("Saving...");
     setIsSubmitting(true);
 
     try {
@@ -76,7 +112,7 @@ export default function Onboarding() {
         }
       }
 
-      console.log("Attempting to save profile to Firestore...");
+      console.log("Saving profile to Firestore...");
       const profileData = {
         age: data.age,
         location: data.location,
@@ -90,23 +126,30 @@ export default function Onboarding() {
 
       await setDoc(doc(db, "profiles", user.uid), profileData);
       console.log("Profile saved to Firestore successfully!");
-
-      console.log("Redirecting to /matching...");
+      
+      console.log("Redirecting...");
       setLocation("/matching");
     } catch (err: any) {
-      console.error("=== FIREBASE ERROR ===");
-      console.error("Error code:", err?.code);
-      console.error("Error message:", err?.message);
+      console.error("=== SAVE FAILED ===");
+      console.error("Error:", err?.message || err);
 
-      console.log("Falling back to localStorage...");
+      console.log("Using localStorage fallback...");
       try {
-        localStorage.setItem("temp_profile", JSON.stringify(data));
+        const fallbackData = {
+          age: data.age,
+          location: data.location,
+          bio: data.bio || "",
+          interests: data.interests,
+          values: data.values,
+          avatarUrl: data.avatarUrl || "",
+        };
+        localStorage.setItem("temp_profile", JSON.stringify(fallbackData));
         console.log("Profile saved to localStorage successfully");
       } catch (storageErr) {
-        console.error("localStorage save failed:", storageErr);
+        console.error("localStorage save also failed:", storageErr);
       }
 
-      console.log("Redirecting to /matching despite error...");
+      console.log("Redirecting...");
       setLocation("/matching");
     } finally {
       setIsSubmitting(false);
@@ -116,14 +159,29 @@ export default function Onboarding() {
   const nextStep = (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    console.log("Next button clicked, moving from step", step, "to step", step + 1);
+    setStepError(null);
+    
+    console.log(`Next clicked on step ${step}`);
+    
+    if (step === 1 && !validateStep1()) {
+      console.log("Step 1 validation failed");
+      return;
+    }
+    
+    if (step === 2 && !validateStep2()) {
+      console.log("Step 2 validation failed");
+      return;
+    }
+    
+    console.log(`Moving from step ${step} to step ${step + 1}`);
     setStep(s => s + 1);
   };
   
   const prevStep = (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    console.log("Back button clicked, moving from step", step, "to step", step - 1);
+    setStepError(null);
+    console.log(`Back clicked, moving from step ${step} to step ${step - 1}`);
     setStep(s => s - 1);
   };
 
@@ -163,7 +221,7 @@ export default function Onboarding() {
         </h2>
         <p className="text-muted-foreground mt-2">
           {step === 1 && "Let's start with the basics."}
-          {step === 2 && "Pick at least 3 interests."}
+          {step === 2 && "Pick your interests."}
           {step === 3 && "Select values that matter to you."}
         </p>
       </div>
@@ -239,6 +297,12 @@ export default function Onboarding() {
               </button>
             ))}
           </div>
+        )}
+
+        {stepError && (
+          <p className="text-destructive text-sm text-center animate-in fade-in" data-testid="text-step-error">
+            {stepError}
+          </p>
         )}
 
         <div className="mt-auto pt-6 flex gap-4">

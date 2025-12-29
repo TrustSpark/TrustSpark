@@ -47,26 +47,6 @@ const DUMMY_MATCHES: DummyMatch[] = [
     interests: ["Art", "Hiking", "Yoga", "Reading"],
     values: ["Creativity", "Honesty", "Adventure"],
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=elena789"
-  },
-  {
-    id: 4,
-    name: "Jordan Kim",
-    age: 29,
-    location: "Palo Alto, CA",
-    bio: "Software engineer by day, musician by night. I believe in work-life balance and making meaningful connections. Let's grab coffee and talk about life's big questions.",
-    interests: ["Music", "Tech", "Coffee", "Gaming"],
-    values: ["Ambition", "Creativity", "Honesty"],
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=jordan101"
-  },
-  {
-    id: 5,
-    name: "Taylor Brooks",
-    age: 31,
-    location: "Berkeley, CA",
-    bio: "Environmental scientist passionate about sustainability. I love farmers markets, beach cleanups, and cozy nights in with a good book. Looking for someone who cares about our planet.",
-    interests: ["Reading", "Hiking", "Cooking", "Travel"],
-    values: ["Sustainability", "Empathy", "Family"],
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=taylor202"
   }
 ];
 
