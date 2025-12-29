@@ -1,14 +1,24 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import TinderCard from "react-tinder-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Heart, X, User, MessageCircle, MapPin } from "lucide-react";
+import { Heart, X, User, MessageCircle, MapPin, RefreshCw } from "lucide-react";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { db } from "@/lib/firebase";
 import { collection, addDoc, serverTimestamp } from "firebase/firestore";
 import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
+
+function checkFirebaseConfigured(): boolean {
+  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY;
+  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
+  const isConfigured = !!(apiKey && projectId && apiKey !== "" && projectId !== "");
+  console.log("[FIREBASE] Configuration check:", isConfigured ? "CONFIGURED" : "NOT CONFIGURED");
+  return isConfigured;
+}
+
+const isFirebaseConfigured = checkFirebaseConfigured();
 
 interface DummyMatch {
   id: number;
@@ -199,94 +209,143 @@ export default function Matching() {
     }
   }, []);
 
-  const saveMatchToFirestore = async (match: DummyMatch, score: number) => {
-    console.log("[FIRESTORE] ===================");
-    console.log("[FIRESTORE] Saving match to Firestore");
-    console.log("[FIRESTORE] Current user ID:", userId);
+  const saveMatchToStorage = useCallback(async (match: DummyMatch, score: number): Promise<boolean> => {
+    console.log("[MATCH] ===================");
+    console.log("[MATCH] Saving match to storage");
+    console.log("[MATCH] Current user ID:", userId);
+    console.log("[MATCH] Match:", match.name, "(ID:", match.id, ")");
+    console.log("[MATCH] Score:", score);
     
     if (!userId) {
-      console.error("[FIRESTORE] No user ID - cannot save");
-      return;
+      console.error("[MATCH] ERROR: No user ID - cannot save");
+      return false;
     }
     
     const matchUserId = `match_${match.id}`;
     if (userId === matchUserId) {
-      console.error("[FIRESTORE] Self-match prevented");
-      return;
+      console.error("[MATCH] ERROR: Self-match prevented");
+      return false;
     }
     
-    const matchData = {
-      userId: userId,
+    const matchRecord = {
+      matchId: match.id,
       matchedUserId: matchUserId,
       matchedUserName: match.name,
       matchScore: score,
-      timestamp: serverTimestamp(),
+      timestamp: Date.now(),
       status: "matched"
     };
-    console.log("[FIRESTORE] Match data:", { ...matchData, timestamp: "serverTimestamp()" });
     
-    try {
-      const docRef = await addDoc(collection(db, "matches"), matchData);
-      console.log("[FIRESTORE] SUCCESS - Match saved with ID:", docRef.id);
-    } catch (err: any) {
-      console.error("[FIRESTORE] FAILED:", err.message || err);
-      console.log("[FIRESTORE] Using localStorage fallback...");
-      const localMatches = JSON.parse(localStorage.getItem("local_matches") || "[]");
-      localMatches.push({
-        matchId: match.id,
-        matchName: match.name,
-        matchScore: score,
-        timestamp: Date.now()
-      });
-      localStorage.setItem("local_matches", JSON.stringify(localMatches));
-      console.log("[FIRESTORE] Match saved to localStorage");
+    const localMatches = JSON.parse(localStorage.getItem("local_matches") || "[]");
+    localMatches.push(matchRecord);
+    localStorage.setItem("local_matches", JSON.stringify(localMatches));
+    console.log("[MATCH] SUCCESS: Match saved to localStorage");
+    console.log("[MATCH] Total local matches:", localMatches.length);
+    
+    if (isFirebaseConfigured) {
+      try {
+        console.log("[FIRESTORE] Attempting to sync to Firestore...");
+        const firestoreData = {
+          userId: userId,
+          matchedUserId: matchUserId,
+          matchedUserName: match.name,
+          matchScore: score,
+          timestamp: serverTimestamp(),
+          status: "matched"
+        };
+        const docRef = await addDoc(collection(db, "matches"), firestoreData);
+        console.log("[FIRESTORE] SUCCESS: Synced to Firestore with ID:", docRef.id);
+      } catch (err: any) {
+        console.warn("[FIRESTORE] Sync failed (localStorage backup exists):", err.message || err);
+      }
+    } else {
+      console.log("[FIRESTORE] Skipped - Firebase not configured");
     }
-  };
+    
+    return true;
+  }, [userId]);
 
   const handleLike = async (match: DummyMatch) => {
-    console.log("[MATCH] ===================");
-    console.log("[MATCH] LIKE ACTION TRIGGERED");
-    console.log("[MATCH] User:", match.name);
-    console.log("[MATCH] User ID:", match.id);
-    console.log("[MATCH] Score:", matchScores[match.id]);
-    console.log("[MATCH] Current visible matches:", visibleMatches.length);
+    console.log("[LIKE] ===================");
+    console.log("[LIKE] LIKE ACTION TRIGGERED");
+    console.log("[LIKE] User:", match.name);
+    console.log("[LIKE] User ID:", match.id);
+    console.log("[LIKE] Score:", matchScores[match.id]);
+    console.log("[LIKE] Current visible matches:", visibleMatches.length);
     
-    await saveMatchToFirestore(match, matchScores[match.id] || 85);
+    const saved = await saveMatchToStorage(match, matchScores[match.id] || 85);
     
-    console.log("[MATCH] Removing card from deck...");
+    console.log("[LIKE] Removing card from deck...");
     setVisibleMatches(prev => {
       const updated = prev.filter(m => m.id !== match.id);
-      console.log("[MATCH] Remaining matches:", updated.length);
+      console.log("[LIKE] Remaining matches:", updated.length);
+      if (updated.length === 0) {
+        console.log("[LIKE] Deck empty - will show refresh option");
+      }
       return updated;
     });
     
-    console.log("[MATCH] Showing toast notification");
-    toast({
-      title: "Matched!",
-      description: `You matched with ${match.name}!`,
-    });
+    if (saved) {
+      console.log("[LIKE] Showing toast notification");
+      toast({
+        title: "Matched!",
+        description: `You matched with ${match.name}!`,
+      });
+    } else {
+      console.log("[LIKE] Match not saved - showing error toast");
+      toast({
+        title: "Like recorded",
+        description: `You liked ${match.name}`,
+        variant: "default"
+      });
+    }
   };
 
   const handlePass = (match: DummyMatch) => {
-    console.log("[MATCH] ===================");
-    console.log("[MATCH] PASS ACTION TRIGGERED");
-    console.log("[MATCH] User:", match.name);
-    console.log("[MATCH] User ID:", match.id);
-    console.log("[MATCH] Current visible matches:", visibleMatches.length);
+    console.log("[PASS] ===================");
+    console.log("[PASS] PASS ACTION TRIGGERED");
+    console.log("[PASS] User:", match.name);
+    console.log("[PASS] User ID:", match.id);
+    console.log("[PASS] Current visible matches:", visibleMatches.length);
     
-    console.log("[MATCH] Removing card from deck (no match saved)...");
+    console.log("[PASS] Removing card from deck (no match saved)...");
     setVisibleMatches(prev => {
       const updated = prev.filter(m => m.id !== match.id);
-      console.log("[MATCH] Remaining matches:", updated.length);
+      console.log("[PASS] Remaining matches:", updated.length);
+      if (updated.length === 0) {
+        console.log("[PASS] Deck empty - will show refresh option");
+      }
       return updated;
     });
   };
 
   const handleMessage = (match: DummyMatch) => {
-    console.log("=== MESSAGE ===");
-    console.log("Opening messages for:", match.name);
-    console.log("Match ID:", match.id);
+    console.log("[MESSAGE] Opening chat with:", match.name);
+    console.log("[MESSAGE] Match ID:", match.id);
     setLocation(`/messages/${match.id}`);
+  };
+
+  const refreshMatches = () => {
+    console.log("[REFRESH] ===================");
+    console.log("[REFRESH] Refreshing match deck");
+    console.log("[REFRESH] Loading", DUMMY_MATCHES.length, "profiles");
+    
+    setVisibleMatches(DUMMY_MATCHES);
+    
+    if (savedProfile?.values) {
+      const scores: Record<number, number> = {};
+      DUMMY_MATCHES.forEach(match => {
+        scores[match.id] = calculateMatchScore(savedProfile.values, match.values);
+      });
+      setMatchScores(scores);
+      console.log("[REFRESH] Recalculated match scores");
+    }
+    
+    toast({
+      title: "Matches refreshed",
+      description: `Found ${DUMMY_MATCHES.length} new profiles to explore!`,
+    });
+    console.log("[REFRESH] Complete");
   };
 
   const onSwipe = (direction: string, match: DummyMatch) => {
@@ -376,7 +435,8 @@ export default function Matching() {
             <p className="text-muted-foreground mb-6">
               You've seen everyone! Check back later for new people.
             </p>
-            <Button onClick={() => setVisibleMatches(DUMMY_MATCHES)} data-testid="button-refresh-matches">
+            <Button onClick={refreshMatches} data-testid="button-refresh-matches">
+              <RefreshCw className="mr-2 h-4 w-4" />
               Refresh Matches
             </Button>
           </div>
