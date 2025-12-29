@@ -373,7 +373,8 @@ export default function Matching() {
         interests: parsed.interests || [],
         location: parsed.location || "",
         country: parsed.country,
-        languages: parsed.languages || []
+        languages: parsed.languages || [],
+        genderPreference: parsed.genderPreference || ["all"]
       };
       setUserProfile(loadedProfile);
     }
@@ -397,6 +398,45 @@ export default function Matching() {
       loadNextPair();
     }
   }, [isLoading, availableProfiles, duelPair]);
+
+  useEffect(() => {
+    if (!userProfile || isLoading) return;
+    
+    const checkForPreferenceChanges = () => {
+      const storedProfile = localStorage.getItem("temp_profile");
+      if (storedProfile) {
+        const parsed = JSON.parse(storedProfile);
+        const storedPref = JSON.stringify(parsed.genderPreference || ["all"]);
+        const currentPref = JSON.stringify(userProfile.genderPreference || ["all"]);
+        
+        if (storedPref !== currentPref) {
+          console.log("[DUEL] Gender preference changed, refreshing deck...");
+          setUserProfile({
+            ...userProfile,
+            genderPreference: parsed.genderPreference || ["all"]
+          });
+          
+          const refreshDeck = async () => {
+            const profiles = await loadProfilesFromFirestore();
+            const updatedUserProfile = {
+              ...userProfile,
+              genderPreference: parsed.genderPreference || ["all"]
+            };
+            const filteredProfiles = filterProfilesByPreferences(profiles, updatedUserProfile);
+            console.log("[DUEL] Refreshed with", filteredProfiles.length, "profiles after preference change");
+            setAvailableProfiles(filteredProfiles);
+            setProcessedIds(new Set());
+            setDuelPair(null);
+            localStorage.setItem("processed_profiles", "[]");
+          };
+          refreshDeck();
+        }
+      }
+    };
+
+    const intervalId = setInterval(checkForPreferenceChanges, 2000);
+    return () => clearInterval(intervalId);
+  }, [userProfile, isLoading]);
 
   const loadNextPair = useCallback((keepProfile?: DuelProfile, excludeIds?: number[]) => {
     console.log("[DUEL] Loading next pair...");
