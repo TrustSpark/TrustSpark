@@ -86,17 +86,13 @@ function Router() {
         <ProtectedRoute component={Matches} path="/matches" />
       </Route>
       <Route path="/messages">
-        {/* Messages list - for now reusing matches page logic or could build separate list */}
         <ProtectedRoute component={Matches} path="/matches" /> 
-      </Route>
-      <Route path="/messages/:id">
-        <ProtectedRoute component={Chat} path="/messages/:id" />
-      </Route>
-      <Route path="/matching">
-        <Matching />
       </Route>
       <Route path="/messages/:matchId">
         <Messages />
+      </Route>
+      <Route path="/matching">
+        <Matching />
       </Route>
       <Route path="/profile">
         <Profile />

@@ -46,8 +46,10 @@ function moderateMessage(text: string): { isClean: boolean; cleanedText: string 
   return { isClean, cleanedText };
 }
 
-function generateRoomId(userId1: string, matchId: number): string {
-  return `chat_${userId1}_match_${matchId}`;
+function generateRoomId(userId: string, matchId: number): string {
+  const matchUserId = `match_${matchId}`;
+  const sortedIds = [userId, matchUserId].sort();
+  return `chat_${sortedIds[0]}_${sortedIds[1]}`;
 }
 
 export default function Messages() {
@@ -128,7 +130,7 @@ export default function Messages() {
     });
     
     return () => {
-      off(messagesRef);
+      unsubscribe();
     };
   }, [userId, matchId]);
 
