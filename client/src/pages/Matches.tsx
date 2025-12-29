@@ -25,8 +25,10 @@ export default function Matches() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    console.log("[MATCHES] ===================");
     console.log("[MATCHES] Setting up matches listener");
     const currentUserId = localStorage.getItem("temp_user_id");
+    console.log("[MATCHES] Current user ID:", currentUserId);
     
     if (!currentUserId) {
       console.log("[MATCHES] No user ID found");
@@ -38,6 +40,9 @@ export default function Matches() {
       const mutualMatches = localStorage.getItem("mutual_matches");
       const localMatches = localStorage.getItem("local_matches");
       
+      console.log("[MATCHES] Raw mutual_matches from localStorage:", mutualMatches);
+      console.log("[MATCHES] Raw local_matches from localStorage:", localMatches);
+      
       let allMatches: MatchData[] = [];
       
       if (mutualMatches) {
@@ -45,7 +50,7 @@ export default function Matches() {
           const parsed = JSON.parse(mutualMatches);
           allMatches = [...allMatches, ...parsed.map((m: any) => ({
             matchId: String(m.matchId || m.id),
-            odUserId: m.matchedUserId || m.userId,
+            matchedUserId: m.matchedUserId || m.userId || "",
             matchedUserName: m.matchedUserName || m.name || "Unknown",
             matchedUserAvatar: m.matchedUserAvatar || m.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.matchId}`,
             matchScore: m.matchScore || 85,
@@ -60,9 +65,10 @@ export default function Matches() {
       if (localMatches) {
         try {
           const parsed = JSON.parse(localMatches);
+          console.log("[MATCHES] Parsed local_matches count:", parsed.length);
           allMatches = [...allMatches, ...parsed.map((m: any) => ({
             matchId: String(m.matchId || m.id),
-            matchedUserId: m.matchedUserId || m.userId,
+            matchedUserId: m.matchedUserId || m.userId || "",
             matchedUserName: m.matchedUserName || m.name || "Unknown",
             matchedUserAvatar: m.matchedUserAvatar || m.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.matchId}`,
             matchScore: m.matchScore || 85,
@@ -74,12 +80,18 @@ export default function Matches() {
         }
       }
 
+      console.log("[MATCHES] Parsed matches:", allMatches.length, "total");
+      allMatches.forEach((m, i) => {
+        console.log(`[MATCHES] Match ${i + 1}:`, m.matchedUserName, "| ID:", m.matchId, "| Score:", m.matchScore);
+      });
+      
       return allMatches;
     };
 
     if (!isFirebaseConfigured()) {
       console.log("[MATCHES] Firebase not configured, using localStorage only");
       const localMatches = loadLocalMatches();
+      console.log("[MATCHES] Final matches to display:", localMatches.length);
       setMatches(localMatches);
       setIsLoading(false);
       return;
