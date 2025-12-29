@@ -27,6 +27,8 @@ interface DuelProfile {
   interests: string[];
   values: string[];
   avatarUrl: string;
+  country: string;
+  languages: string[];
 }
 
 const ALL_PROFILES: DuelProfile[] = [
@@ -38,7 +40,9 @@ const ALL_PROFILES: DuelProfile[] = [
     bio: "Tech enthusiast and coffee lover. Hiking in Marin or trying new restaurants.",
     interests: ["Hiking", "Coffee", "Tech", "Travel"],
     values: ["Honesty", "Adventure", "Creativity"],
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=sarah123"
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=sarah123",
+    country: "United States",
+    languages: ["English", "Mandarin"]
   },
   {
     id: 2,
@@ -48,7 +52,9 @@ const ALL_PROFILES: DuelProfile[] = [
     bio: "Avid traveler and foodie. 30 countries and counting!",
     interests: ["Travel", "Cooking", "Photography", "Music"],
     values: ["Family", "Empathy", "Sustainability"],
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=marcus456"
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=marcus456",
+    country: "United States",
+    languages: ["English", "Spanish", "French"]
   },
   {
     id: 3,
@@ -58,7 +64,9 @@ const ALL_PROFILES: DuelProfile[] = [
     bio: "Artist and outdoor adventurer. Abstracts by week, nature on weekends.",
     interests: ["Art", "Hiking", "Yoga", "Reading"],
     values: ["Creativity", "Honesty", "Adventure"],
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=elena789"
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=elena789",
+    country: "Mexico",
+    languages: ["Spanish", "English"]
   },
   {
     id: 4,
@@ -68,7 +76,9 @@ const ALL_PROFILES: DuelProfile[] = [
     bio: "Software engineer who loves hiking and board games.",
     interests: ["Tech", "Hiking", "Gaming", "Coffee"],
     values: ["Honesty", "Growth", "Family"],
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=james101"
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=james101",
+    country: "United States",
+    languages: ["English", "Korean"]
   },
   {
     id: 5,
@@ -78,7 +88,9 @@ const ALL_PROFILES: DuelProfile[] = [
     bio: "Startup founder passionate about sustainability and yoga.",
     interests: ["Yoga", "Sustainability", "Travel", "Reading"],
     values: ["Sustainability", "Ambition", "Empathy"],
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=mia202"
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=mia202",
+    country: "Canada",
+    languages: ["English", "French"]
   },
   {
     id: 6,
@@ -88,7 +100,9 @@ const ALL_PROFILES: DuelProfile[] = [
     bio: "Photographer capturing moments and cooking Korean food.",
     interests: ["Photography", "Cooking", "Music", "Art"],
     values: ["Creativity", "Family", "Trust"],
-    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=david303"
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=david303",
+    country: "Japan",
+    languages: ["Japanese", "English", "Korean"]
   }
 ];
 
@@ -96,6 +110,37 @@ interface UserProfile {
   values: string[];
   interests: string[];
   location: string;
+  country?: string;
+  languages?: string[];
+}
+
+function getSharedLanguages(userLangs: string[], profileLangs: string[]): string[] {
+  return userLangs.filter(l => profileLangs.includes(l));
+}
+
+function filterProfilesByPreferences(profiles: DuelProfile[], userProfile: UserProfile | null): DuelProfile[] {
+  if (!userProfile) return profiles;
+  
+  console.log("[FILTER] ===================");
+  console.log("[FILTER] User country:", userProfile.country || "not set");
+  console.log("[FILTER] User languages:", userProfile.languages || []);
+  
+  let filtered = profiles;
+  
+  if (userProfile.languages && userProfile.languages.length > 0) {
+    filtered = filtered.filter(p => {
+      const shared = getSharedLanguages(userProfile.languages!, p.languages);
+      return shared.length > 0;
+    });
+    console.log("[FILTER] After language filter:", filtered.length, "profiles");
+  }
+  
+  if (filtered.length < 2) {
+    console.log("[FILTER] Not enough matches, returning all profiles");
+    return profiles;
+  }
+  
+  return filtered;
 }
 
 function getSharedValues(userValues: string[], profileValues: string[]): string[] {
@@ -237,20 +282,26 @@ export default function Matching() {
     setUserId(storedUserId);
     
     const storedProfile = localStorage.getItem("temp_profile");
+    let loadedProfile: UserProfile | null = null;
     if (storedProfile) {
       const parsed = JSON.parse(storedProfile);
       console.log("[DUEL] User profile loaded:", parsed);
-      setUserProfile({
+      loadedProfile = {
         values: parsed.values || [],
         interests: parsed.interests || [],
-        location: parsed.location || ""
-      });
+        location: parsed.location || "",
+        country: parsed.country,
+        languages: parsed.languages || []
+      };
+      setUserProfile(loadedProfile);
     }
 
     const processed = JSON.parse(localStorage.getItem("processed_profiles") || "[]");
     setProcessedIds(new Set(processed));
     
-    setAvailableProfiles(ALL_PROFILES);
+    const filteredProfiles = filterProfilesByPreferences(ALL_PROFILES, loadedProfile);
+    console.log("[DUEL] Filtered profiles:", filteredProfiles.length);
+    setAvailableProfiles(filteredProfiles);
     setIsLoading(false);
   }, []);
 
@@ -268,8 +319,10 @@ export default function Matching() {
       console.log("[DUEL] Not enough profiles, resetting pool");
       setProcessedIds(new Set());
       localStorage.setItem("processed_profiles", "[]");
-      const shuffled = [...ALL_PROFILES].sort(() => Math.random() - 0.5);
-      setDuelPair([shuffled[0], shuffled[1]]);
+      const shuffled = [...availableProfiles].sort(() => Math.random() - 0.5);
+      if (shuffled.length >= 2) {
+        setDuelPair([shuffled[0], shuffled[1]]);
+      }
       return;
     }
 

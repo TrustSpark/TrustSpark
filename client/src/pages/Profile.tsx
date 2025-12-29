@@ -23,10 +23,14 @@ interface ProfileData {
   avatarUrl?: string;
   isVerified?: boolean;
   photoUrl?: string;
+  country?: string;
+  languages?: string[];
 }
 
 const ALL_INTERESTS = ["Hiking", "Travel", "Cooking", "Music", "Art", "Reading", "Gaming", "Fitness", "Photography", "Tech", "Coffee", "Yoga"];
 const ALL_VALUES = ["Honesty", "Adventure", "Creativity", "Family", "Empathy", "Sustainability", "Ambition", "Trust", "Growth", "Independence"];
+const ALL_COUNTRIES = ["United States", "Canada", "United Kingdom", "Australia", "Germany", "France", "Japan", "Brazil", "India", "Mexico", "Spain", "Italy"];
+const ALL_LANGUAGES = ["English", "Spanish", "French", "German", "Japanese", "Portuguese", "Mandarin", "Hindi", "Italian", "Korean", "Arabic", "Russian"];
 
 export default function Profile() {
   const [, setLocation] = useLocation();
@@ -45,6 +49,8 @@ export default function Profile() {
   const [editInterests, setEditInterests] = useState<string[]>([]);
   const [editValues, setEditValues] = useState<string[]>([]);
   const [editPhotoUrl, setEditPhotoUrl] = useState<string>("");
+  const [editCountry, setEditCountry] = useState<string>("");
+  const [editLanguages, setEditLanguages] = useState<string[]>([]);
 
   useEffect(() => {
     console.log("[PROFILE] ===================");
@@ -110,6 +116,8 @@ export default function Profile() {
     setEditInterests(p.interests || []);
     setEditValues(p.values || []);
     setEditPhotoUrl(p.photoUrl || p.avatarUrl || "");
+    setEditCountry(p.country || "");
+    setEditLanguages(p.languages || []);
   };
 
   const startEditing = () => {
@@ -145,6 +153,15 @@ export default function Profile() {
       prev.includes(value) 
         ? prev.filter(v => v !== value)
         : [...prev, value]
+    );
+  };
+
+  const toggleLanguage = (language: string) => {
+    console.log("[PROFILE] Toggle language:", language);
+    setEditLanguages(prev => 
+      prev.includes(language) 
+        ? prev.filter(l => l !== language)
+        : [...prev, language]
     );
   };
 
@@ -258,6 +275,8 @@ export default function Profile() {
     console.log("[SAVE] Interests:", editInterests);
     console.log("[SAVE] Values:", editValues);
     console.log("[SAVE] Photo URL:", editPhotoUrl ? "SET" : "NOT SET");
+    console.log("[SAVE] Country:", editCountry);
+    console.log("[SAVE] Languages:", editLanguages);
     
     setIsSaving(true);
 
@@ -269,7 +288,9 @@ export default function Profile() {
       interests: editInterests,
       values: editValues,
       photoUrl: editPhotoUrl || undefined,
-      avatarUrl: editPhotoUrl || profile?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${Math.random()}`
+      avatarUrl: editPhotoUrl || profile?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${Math.random()}`,
+      country: editCountry || undefined,
+      languages: editLanguages.length > 0 ? editLanguages : undefined
     };
 
     localStorage.setItem("temp_profile", JSON.stringify(updatedProfile));
@@ -539,6 +560,53 @@ export default function Profile() {
                     >
                       {editValues.includes(value) && <Check className="h-3 w-3 mr-1" />}
                       {value}
+                    </Badge>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg">Country</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-wrap gap-2">
+                  {ALL_COUNTRIES.map((country) => (
+                    <Badge 
+                      key={country}
+                      variant={editCountry === country ? "default" : "outline"}
+                      className={`cursor-pointer ${editCountry === country ? "" : "opacity-60"}`}
+                      onClick={() => {
+                        console.log("[PROFILE] Set country:", country);
+                        setEditCountry(editCountry === country ? "" : country);
+                      }}
+                      data-testid={`badge-country-${country.toLowerCase().replace(/\s/g, "-")}`}
+                    >
+                      {editCountry === country && <Check className="h-3 w-3 mr-1" />}
+                      {country}
+                    </Badge>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg">Languages (tap to select)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-wrap gap-2">
+                  {ALL_LANGUAGES.map((language) => (
+                    <Badge 
+                      key={language}
+                      variant={editLanguages.includes(language) ? "default" : "outline"}
+                      className={`cursor-pointer ${editLanguages.includes(language) ? "" : "opacity-60"}`}
+                      onClick={() => toggleLanguage(language)}
+                      data-testid={`badge-language-${language.toLowerCase()}`}
+                    >
+                      {editLanguages.includes(language) && <Check className="h-3 w-3 mr-1" />}
+                      {language}
                     </Badge>
                   ))}
                 </div>
