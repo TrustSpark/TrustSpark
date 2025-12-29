@@ -436,12 +436,44 @@ export default function Matching() {
     }
 
     const processed = JSON.parse(localStorage.getItem("processed_profiles") || "[]");
-    setProcessedIds(new Set(processed));
+    
+    const getMatchedProfileIds = (): number[] => {
+      const matchedIds: number[] = [];
+      const mutualMatches = localStorage.getItem("mutual_matches");
+      const localMatches = localStorage.getItem("local_matches");
+      
+      if (mutualMatches) {
+        try {
+          const parsed = JSON.parse(mutualMatches);
+          parsed.forEach((m: any) => {
+            if (m.matchId) matchedIds.push(Number(m.matchId));
+          });
+        } catch (e) {}
+      }
+      
+      if (localMatches) {
+        try {
+          const parsed = JSON.parse(localMatches);
+          parsed.forEach((m: any) => {
+            if (m.matchId) matchedIds.push(Number(m.matchId));
+          });
+        } catch (e) {}
+      }
+      
+      console.log("[DUEL] Already matched profile IDs:", matchedIds);
+      return matchedIds;
+    };
+    
+    const matchedIds = getMatchedProfileIds();
+    const allExcluded = new Set([...processed, ...matchedIds]);
+    setProcessedIds(allExcluded);
     
     const initProfiles = async () => {
       const profiles = await loadProfilesFromFirestore();
-      const filteredProfiles = filterProfilesByPreferences(profiles, loadedProfile);
-      console.log("[DUEL] Filtered profiles:", filteredProfiles.length);
+      const matchedIdSet = new Set(matchedIds);
+      const unmatchedProfiles = profiles.filter(p => !matchedIdSet.has(p.id));
+      const filteredProfiles = filterProfilesByPreferences(unmatchedProfiles, loadedProfile);
+      console.log("[DUEL] Filtered profiles (excluding matched):", filteredProfiles.length);
       setAvailableProfiles(filteredProfiles);
       setIsLoading(false);
     };
@@ -665,30 +697,35 @@ export default function Matching() {
       
       if (isFirebaseConfigured() && userId) {
         try {
+          const matchedUserId = `match_${profile.id}`;
           const matchDocId = `${userId}_${profile.id}_${Date.now()}`;
+          
           await setDoc(doc(db, "matches", matchDocId), {
+            users: [userId, matchedUserId],
             userId,
-            matchedUserId: `match_${profile.id}`,
+            matchedUserId,
             matchedUserName: profile.name,
             matchedUserAvatar: profile.avatarUrl,
             matchScore: score,
             isMutual: true,
             createdAt: serverTimestamp(),
-            status: "matched"
+            status: "mutual"
           });
-          console.log("[FIRESTORE] Created match in 'matches' collection:", matchDocId);
+          console.log("[FIRESTORE] Created mutual match in 'matches' collection:", matchDocId);
           
-          const mutualMatchId = `${userId}_match_${profile.id}`;
-          await setDoc(doc(db, "mutual_matches", mutualMatchId), {
-            user1Id: userId,
-            user2Id: `match_${profile.id}`,
-            user1Name: userProfile ? "You" : "User",
-            user2Name: profile.name,
+          const reverseMatchDocId = `${matchedUserId}_${userId}_${Date.now()}`;
+          await setDoc(doc(db, "matches", reverseMatchDocId), {
+            users: [matchedUserId, userId],
+            userId: matchedUserId,
+            matchedUserId: userId,
+            matchedUserName: userProfile ? "You" : "User",
+            matchedUserAvatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${userId}`,
             matchScore: score,
+            isMutual: true,
             createdAt: serverTimestamp(),
-            status: "active"
+            status: "mutual"
           });
-          console.log("[FIRESTORE] Created mutual_match:", mutualMatchId);
+          console.log("[FIRESTORE] Created reverse match for other user:", reverseMatchDocId);
         } catch (err: any) {
           console.warn("[FIRESTORE] Match creation failed:", err.message);
         }
