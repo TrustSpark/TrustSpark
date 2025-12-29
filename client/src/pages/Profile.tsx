@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User, Save, X, Check, Camera, Upload, Loader2, Mic, Play, Pause, Trash2, Share2, Users, Copy } from "lucide-react";
+import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User, Save, X, Check, Camera, Upload, Loader2, Mic, Play, Pause, Trash2, Share2, Users, Copy, Square } from "lucide-react";
 import { auth, db, storage } from "@/lib/firebase";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
@@ -43,10 +43,15 @@ export default function Profile() {
   const [isUploading, setIsUploading] = useState(false);
   const [isUploadingAudio, setIsUploadingAudio] = useState(false);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<number | null>(null);
   
   const [editAge, setEditAge] = useState<number>(25);
   const [editLocation, setEditLocation] = useState("");
@@ -202,6 +207,20 @@ export default function Profile() {
         console.log("[PHOTO] URL:", downloadUrl);
         
         setEditPhotoUrl(downloadUrl);
+        
+        try {
+          console.log("[FIRESTORE] Saving photo URL immediately...");
+          const docRef = doc(db, "profiles", user.uid);
+          await setDoc(docRef, {
+            photoUrl: downloadUrl,
+            avatarUrl: downloadUrl,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+          console.log("[FIRESTORE] SUCCESS: Photo URL saved");
+        } catch (firestoreErr: any) {
+          console.warn("[FIRESTORE] Failed to save photo URL:", firestoreErr.message);
+        }
+        
         toast({
           title: "Photo Uploaded",
           description: "Your new photo has been uploaded successfully!",
@@ -254,6 +273,19 @@ export default function Profile() {
         console.log("[AUDIO] URL:", downloadUrl);
         
         setEditVoiceIntroUrl(downloadUrl);
+        
+        try {
+          console.log("[FIRESTORE] Saving voice intro URL immediately...");
+          const docRef = doc(db, "profiles", user.uid);
+          await setDoc(docRef, {
+            voiceIntroUrl: downloadUrl,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+          console.log("[FIRESTORE] SUCCESS: Voice intro URL saved");
+        } catch (firestoreErr: any) {
+          console.warn("[FIRESTORE] Failed to save voice URL:", firestoreErr.message);
+        }
+        
         toast({
           title: "Voice Intro Uploaded",
           description: "Your voice introduction has been saved!",
@@ -268,7 +300,7 @@ export default function Profile() {
       
       toast({
         title: "Voice Intro Preview",
-        description: "Using local preview (Firebase Storage not configured)",
+        description: "Using local preview (will save when you tap Save)",
         variant: "default"
       });
     }
@@ -295,6 +327,128 @@ export default function Profile() {
       title: "Voice Intro Removed",
       description: "Your voice introduction has been removed.",
     });
+  };
+
+  const startRecording = async () => {
+    console.log("[RECORD] ===================");
+    console.log("[RECORD] Starting voice recording...");
+    
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+      
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+      
+      mediaRecorder.onstop = async () => {
+        console.log("[RECORD] Recording stopped, processing audio...");
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        
+        stream.getTracks().forEach(track => track.stop());
+        
+        const localUrl = URL.createObjectURL(audioBlob);
+        setEditVoiceIntroUrl(localUrl);
+        console.log("[RECORD] Local preview created");
+        
+        setIsUploadingAudio(true);
+        try {
+          let user = auth.currentUser;
+          if (!user) {
+            try {
+              const cred = await signInAnonymously(auth);
+              user = cred.user;
+            } catch (authErr) {
+              console.error("[RECORD] Auth error:", authErr);
+            }
+          }
+          
+          if (user) {
+            const storageRef = ref(storage, `voice-intros/${user.uid}/${Date.now()}_recording.webm`);
+            console.log("[RECORD] Uploading to Firebase Storage...");
+            
+            await uploadBytes(storageRef, audioBlob);
+            const downloadUrl = await getDownloadURL(storageRef);
+            
+            console.log("[RECORD] SUCCESS: Upload complete");
+            setEditVoiceIntroUrl(downloadUrl);
+            
+            try {
+              console.log("[FIRESTORE] Saving voice intro URL immediately...");
+              const docRef = doc(db, "profiles", user.uid);
+              await setDoc(docRef, {
+                voiceIntroUrl: downloadUrl,
+                updatedAt: serverTimestamp()
+              }, { merge: true });
+              console.log("[FIRESTORE] SUCCESS: Voice intro URL saved");
+            } catch (firestoreErr: any) {
+              console.warn("[FIRESTORE] Failed to save voice URL:", firestoreErr.message);
+            }
+            
+            toast({
+              title: "Voice Intro Recorded",
+              description: "Your voice introduction has been saved!",
+            });
+          }
+        } catch (err: any) {
+          console.error("[RECORD] Upload failed:", err.message || err);
+          toast({
+            title: "Recording Saved Locally",
+            description: "Using local preview (will save when you tap Save)",
+            variant: "default"
+          });
+        }
+        setIsUploadingAudio(false);
+      };
+      
+      mediaRecorder.start();
+      setIsRecording(true);
+      setRecordingTime(0);
+      
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingTime(prev => {
+          if (prev >= 29) {
+            stopRecording();
+            return 30;
+          }
+          return prev + 1;
+        });
+      }, 1000);
+      
+      console.log("[RECORD] Recording started");
+      toast({
+        title: "Recording Started",
+        description: "Speak now! Max 30 seconds.",
+      });
+      
+    } catch (err: any) {
+      console.error("[RECORD] Failed to start recording:", err.message || err);
+      toast({
+        title: "Microphone Access Denied",
+        description: "Please allow microphone access to record a voice intro.",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const stopRecording = () => {
+    console.log("[RECORD] Stopping recording...");
+    
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+    
+    setIsRecording(false);
+    setRecordingTime(0);
   };
 
   const handleShareProfile = async () => {
@@ -730,10 +884,26 @@ export default function Profile() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <p className="text-sm text-muted-foreground">
-                  Record a short audio intro so others can hear your voice before matching.
+                  Record or upload a short audio intro (max 30 seconds) so others can hear your voice.
                 </p>
                 
-                {editVoiceIntroUrl ? (
+                {isRecording ? (
+                  <div className="flex items-center gap-3 p-4 bg-destructive/10 border border-destructive/20 rounded-md">
+                    <div className="w-3 h-3 bg-destructive rounded-full animate-pulse" />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-destructive">Recording...</p>
+                      <p className="text-xs text-muted-foreground">{recordingTime}s / 30s max</p>
+                    </div>
+                    <Button
+                      size="icon"
+                      variant="destructive"
+                      onClick={stopRecording}
+                      data-testid="button-stop-recording"
+                    >
+                      <Square className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ) : editVoiceIntroUrl ? (
                   <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-md">
                     <audio 
                       ref={audioRef} 
@@ -745,39 +915,63 @@ export default function Profile() {
                       size="icon"
                       variant="outline"
                       onClick={toggleAudioPlayback}
+                      disabled={isUploadingAudio}
                       data-testid="button-play-voice-edit"
                     >
-                      {isPlayingAudio ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                      {isUploadingAudio ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : isPlayingAudio ? (
+                        <Pause className="h-4 w-4" />
+                      ) : (
+                        <Play className="h-4 w-4" />
+                      )}
                     </Button>
                     <div className="flex-1">
-                      <p className="text-sm font-medium">Voice intro uploaded</p>
-                      <p className="text-xs text-muted-foreground">Click play to preview</p>
+                      <p className="text-sm font-medium">
+                        {isUploadingAudio ? "Uploading..." : "Voice intro ready"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {isUploadingAudio ? "Please wait..." : "Click play to preview"}
+                      </p>
                     </div>
                     <Button
                       size="icon"
                       variant="ghost"
                       onClick={removeVoiceIntro}
+                      disabled={isUploadingAudio}
                       data-testid="button-remove-voice"
                     >
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-3">
-                    <Button
-                      variant="outline"
-                      onClick={() => audioInputRef.current?.click()}
-                      disabled={isUploadingAudio}
-                      data-testid="button-upload-voice"
-                    >
-                      {isUploadingAudio ? (
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      ) : (
-                        <Upload className="h-4 w-4 mr-2" />
-                      )}
-                      Upload Audio File
-                    </Button>
-                    <p className="text-xs text-muted-foreground">MP3, WAV, M4A (max 5MB)</p>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center gap-3">
+                      <Button
+                        variant="default"
+                        onClick={startRecording}
+                        disabled={isUploadingAudio}
+                        data-testid="button-record-voice"
+                      >
+                        <Mic className="h-4 w-4 mr-2" />
+                        Record Voice
+                      </Button>
+                      <span className="text-muted-foreground">or</span>
+                      <Button
+                        variant="outline"
+                        onClick={() => audioInputRef.current?.click()}
+                        disabled={isUploadingAudio}
+                        data-testid="button-upload-voice"
+                      >
+                        {isUploadingAudio ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Upload className="h-4 w-4 mr-2" />
+                        )}
+                        Upload File
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">MP3, WAV, M4A (max 30 seconds)</p>
                   </div>
                 )}
                 
