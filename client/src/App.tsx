@@ -16,6 +16,7 @@ import Matches from "@/pages/Matches";
 import Chat from "@/pages/Chat";
 import Profile from "@/pages/Profile";
 import Matching from "@/pages/Matching";
+import Messages from "@/pages/Messages";
 import NotFound from "@/pages/NotFound";
 
 function ProtectedRoute({ component: Component, path }: { component: React.ComponentType, path: string }) {
@@ -93,6 +94,9 @@ function Router() {
       </Route>
       <Route path="/matching">
         <Matching />
+      </Route>
+      <Route path="/messages/:matchId">
+        <Messages />
       </Route>
       <Route path="/profile">
         <Profile />
