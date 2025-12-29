@@ -6,18 +6,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Heart, X, User, MessageCircle, MapPin, RefreshCw, Sparkles, Flame, ThumbsDown, Globe, Languages } from "lucide-react";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
-import { db } from "@/lib/firebase";
+import { db, isFirebaseConfigured } from "@/lib/firebase";
 import { collection, addDoc, serverTimestamp, getDocs, query, where, doc, getDoc, setDoc } from "firebase/firestore";
 import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
-
-function checkFirebaseConfigured(): boolean {
-  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY;
-  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
-  const isConfigured = !!(apiKey && projectId && apiKey !== "" && projectId !== "");
-  return isConfigured;
-}
-
-const isFirebaseConfigured = checkFirebaseConfigured();
 
 interface DuelProfile {
   id: number;
@@ -282,16 +273,16 @@ export default function Matching() {
   const { toast } = useToast();
 
   const loadProfilesFromFirestore = async (): Promise<DuelProfile[]> => {
-    console.log("[FIRESTORE] Loading profiles from Firestore...");
+    console.log("[FIRESTORE] Loading profiles...");
     
-    if (!isFirebaseConfigured) {
-      console.log("[FIRESTORE] Not configured, using fallback profiles");
+    if (!isFirebaseConfigured()) {
+      console.log("[FIRESTORE] Firebase not configured or auth failed, using fallback profiles");
       return ALL_PROFILES;
     }
     
     try {
       const timeoutPromise = new Promise<null>((_, reject) => 
-        setTimeout(() => reject(new Error("Firestore timeout")), 3000)
+        setTimeout(() => reject(new Error("Firestore timeout")), 500)
       );
       
       const profilesRef = collection(db, "profiles");
@@ -463,7 +454,7 @@ export default function Matching() {
       console.log("[MATCH] Saved to localStorage");
     }
     
-    if (isFirebaseConfigured) {
+    if (isFirebaseConfigured()) {
       try {
         await addDoc(collection(db, "matches"), {
           userId,
@@ -489,7 +480,7 @@ export default function Matching() {
     const isMutual = Math.random() < mutualChance;
     console.log("[MUTUAL] Simulated mutual spark:", isMutual);
     
-    if (isFirebaseConfigured) {
+    if (isFirebaseConfigured()) {
       try {
         const matchesRef = collection(db, "matches");
         const q = query(
@@ -512,10 +503,12 @@ export default function Matching() {
 
   const handleSpark = async (profile: DuelProfile, side: "left" | "right") => {
     console.log("[SPARK] ===================");
-    console.log("[SPARK] Sparked:", profile.name);
+    console.log("[SPARK] Sparked:", profile.name, "(ID:", profile.id, ")");
+    console.log("[SPARK] Side:", side);
     
-    const otherId = side === "left" ? duelPair?.[1].id : duelPair?.[0].id;
-    const idsToExclude = otherId ? [profile.id, otherId] : [profile.id];
+    const otherProfile = side === "left" ? duelPair?.[1] : duelPair?.[0];
+    const idsToExclude = otherProfile ? [profile.id, otherProfile.id] : [profile.id];
+    console.log("[SPARK] Both profiles will be removed. IDs:", idsToExclude);
     
     if (side === "left") {
       setLeftSelection("spark");
@@ -530,13 +523,32 @@ export default function Matching() {
     }
     
     const score = userProfile ? calculateMatchScore(userProfile.values, profile.values) : 85;
+    console.log("[SPARK] Match score:", score);
+    
     const saved = await saveMatch(profile, score);
+    console.log("[SPARK] Match saved:", saved);
     
     const isMutual = await checkMutualSpark(profile.id);
+    console.log("[SPARK] Mutual check result:", isMutual);
     
     if (saved && isMutual) {
-      if (isFirebaseConfigured && userId) {
+      console.log("[SPARK] MUTUAL MATCH! Creating in Firestore...");
+      
+      if (isFirebaseConfigured() && userId) {
         try {
+          const matchDocId = `${userId}_${profile.id}_${Date.now()}`;
+          await setDoc(doc(db, "matches", matchDocId), {
+            userId,
+            matchedUserId: `match_${profile.id}`,
+            matchedUserName: profile.name,
+            matchedUserAvatar: profile.avatarUrl,
+            matchScore: score,
+            isMutual: true,
+            createdAt: serverTimestamp(),
+            status: "matched"
+          });
+          console.log("[FIRESTORE] Created match in 'matches' collection:", matchDocId);
+          
           const mutualMatchId = `${userId}_match_${profile.id}`;
           await setDoc(doc(db, "mutual_matches", mutualMatchId), {
             user1Id: userId,
@@ -547,9 +559,9 @@ export default function Matching() {
             createdAt: serverTimestamp(),
             status: "active"
           });
-          console.log("[FIRESTORE] Created mutual match:", mutualMatchId);
+          console.log("[FIRESTORE] Created mutual_match:", mutualMatchId);
         } catch (err: any) {
-          console.warn("[FIRESTORE] Mutual match creation failed:", err.message);
+          console.warn("[FIRESTORE] Match creation failed:", err.message);
         }
       }
       
@@ -557,25 +569,30 @@ export default function Matching() {
       localMutualMatches.push({
         matchId: profile.id,
         matchedUserName: profile.name,
+        matchedUserAvatar: profile.avatarUrl,
         matchScore: score,
         timestamp: Date.now()
       });
       localStorage.setItem("mutual_matches", JSON.stringify(localMutualMatches));
+      console.log("[SPARK] Saved mutual match to localStorage");
       
       toast({
         title: "Matched!",
-        description: `You and ${profile.name} sparked each other! Start chatting now.`,
+        description: `You and ${profile.name} sparked each other! Check your matches to chat.`,
       });
       
+      console.log("[SPARK] Removing both cards and loading new pair...");
       setTimeout(() => {
-        setLocation(`/messages/${profile.id}`);
+        loadNextPair(undefined, idsToExclude);
       }, 1500);
     } else if (saved) {
+      console.log("[SPARK] Not mutual yet, spark sent");
       toast({
         title: "Spark Sent!",
         description: `Waiting for ${profile.name} to spark back...`,
       });
       
+      console.log("[SPARK] Removing both cards and loading new pair...");
       setTimeout(() => {
         loadNextPair(undefined, idsToExclude);
       }, 1000);
@@ -584,7 +601,8 @@ export default function Matching() {
 
   const handleFizzle = (profile: DuelProfile, side: "left" | "right") => {
     console.log("[FIZZLE] ===================");
-    console.log("[FIZZLE] Fizzled:", profile.name);
+    console.log("[FIZZLE] Fizzled:", profile.name, "(ID:", profile.id, ")");
+    console.log("[FIZZLE] Side:", side);
     
     if (side === "left") {
       setLeftSelection("fizzle");
@@ -593,6 +611,8 @@ export default function Matching() {
     }
     
     const otherProfile = side === "left" ? duelPair?.[1] : duelPair?.[0];
+    console.log("[FIZZLE] Other profile (to keep):", otherProfile?.name || "none");
+    console.log("[FIZZLE] Only removing fizzled profile ID:", profile.id);
     
     toast({
       title: "Fizzled",
@@ -602,8 +622,10 @@ export default function Matching() {
     
     setTimeout(() => {
       if (otherProfile) {
+        console.log("[FIZZLE] Loading next pair with kept profile:", otherProfile.name);
         loadNextPair(otherProfile, [profile.id]);
       } else {
+        console.log("[FIZZLE] No other profile, loading fresh pair");
         loadNextPair(undefined, [profile.id]);
       }
     }, 500);

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User, Save, X, Check, Camera, Upload, Loader2, Mic, Play, Pause, Trash2, Share2, Users, Copy, Square } from "lucide-react";
-import { auth, db, storage } from "@/lib/firebase";
+import { auth, db, storage, markFirebaseAuthFailed } from "@/lib/firebase";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { signInAnonymously } from "firebase/auth";
@@ -78,6 +78,7 @@ export default function Profile() {
             console.log("[PROFILE] Signed in as:", user.uid);
           } catch (authErr) {
             console.error("[PROFILE] Auth error:", authErr);
+            markFirebaseAuthFailed();
           }
         }
         
