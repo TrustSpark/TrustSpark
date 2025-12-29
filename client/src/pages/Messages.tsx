@@ -25,12 +25,41 @@ interface MatchInfo {
 const MATCHES: Record<number, MatchInfo> = {
   1: { id: 1, name: "Sarah Chen", avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=sarah123" },
   2: { id: 2, name: "Marcus Johnson", avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=marcus456" },
-  3: { id: 3, name: "Elena Rodriguez", avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=elena789" }
+  3: { id: 3, name: "Elena Rodriguez", avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=elena789" },
+  4: { id: 4, name: "James Park", avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=james101" },
+  5: { id: 5, name: "Mia Thompson", avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=mia202" },
+  6: { id: 6, name: "David Kim", avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=david303" }
 };
 
+const BAD_WORDS = ["spam", "hate", "abuse", "harass"];
+
+function filterBadWords(text: string): { cleaned: string; flagged: boolean } {
+  let cleaned = text;
+  let flagged = false;
+  
+  BAD_WORDS.forEach(word => {
+    const regex = new RegExp(word, "gi");
+    if (regex.test(cleaned)) {
+      flagged = true;
+      cleaned = cleaned.replace(regex, "***");
+    }
+  });
+  
+  return { cleaned, flagged };
+}
+
 async function moderateMessage(text: string): Promise<{ isClean: boolean; cleanedText: string; flagged: boolean }> {
-  console.log("[CHAT] Calling moderation API for:", text);
+  console.log("[MODERATION] ===================");
+  console.log("[MODERATION] Input:", text);
+  
+  const localFilter = filterBadWords(text);
+  if (localFilter.flagged) {
+    console.log("[MODERATION] Local filter caught bad words");
+    return { isClean: false, cleanedText: localFilter.cleaned, flagged: true };
+  }
+  
   try {
+    console.log("[MODERATION] Calling API...");
     const response = await fetch("/api/moderate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -38,14 +67,15 @@ async function moderateMessage(text: string): Promise<{ isClean: boolean; cleane
     });
     if (response.ok) {
       const result = await response.json();
-      console.log("[CHAT] Moderation result:", result);
+      console.log("[MODERATION] API result:", result);
       return result;
     }
   } catch (err) {
-    console.error("[CHAT] Moderation API failed:", err);
+    console.error("[MODERATION] API failed, using local filter:", err);
   }
-  console.log("[CHAT] Using fallback - message approved");
-  return { isClean: true, cleanedText: text, flagged: false };
+  
+  console.log("[MODERATION] Using local filter result");
+  return { isClean: !localFilter.flagged, cleanedText: localFilter.cleaned, flagged: localFilter.flagged };
 }
 
 function generateRoomId(userId: string, matchId: number): string {
@@ -282,8 +312,14 @@ export default function Messages() {
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
           </div>
         ) : messages.length === 0 ? (
-          <div className="text-center py-12">
-            <p className="text-muted-foreground" data-testid="text-empty-conversation">Start the conversation!</p>
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
+              <Send className="h-8 w-8 text-primary" />
+            </div>
+            <h3 className="text-lg font-bold mb-2">Start chatting!</h3>
+            <p className="text-muted-foreground text-sm max-w-xs" data-testid="text-empty-conversation">
+              Say hello to {match.name} and start building a meaningful connection.
+            </p>
           </div>
         ) : (
           <div className="space-y-4">
