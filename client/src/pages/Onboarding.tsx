@@ -11,6 +11,9 @@ import { Loader2 } from "lucide-react";
 import { clsx } from "clsx";
 import { queryClient } from "@/lib/queryClient";
 import { api } from "@shared/routes";
+import { auth, db } from "@/lib/firebase";
+import { signInAnonymously } from "firebase/auth";
+import { doc, setDoc } from "firebase/firestore";
 
 // Extended schema for form validation
 const formSchema = insertProfileSchema.extend({
@@ -48,16 +51,33 @@ export default function Onboarding() {
     setValue(field, updated);
   };
 
-  const onSubmit = (data: FormData) => {
-    console.log("Mock-saving profile data to local storage:", data);
+  const onSubmit = async (data: FormData) => {
+    console.log("Starting profile submission with Firebase...");
     try {
-      localStorage.setItem("temp_profile", JSON.stringify(data));
-      console.log("Profile data saved to local storage successfully");
-      queryClient.invalidateQueries({ queryKey: [api.profiles.me.path] });
+      let user = auth.currentUser;
+      if (!user) {
+        console.log("No user found, signing in anonymously...");
+        const userCredential = await signInAnonymously(auth);
+        user = userCredential.user;
+        console.log("Anonymous sign-in successful:", user.uid);
+      }
+
+      console.log("Saving profile data to Firestore...");
+      await setDoc(doc(db, "profiles", user.uid), {
+        ...data,
+        updatedAt: new Date().toISOString()
+      });
+      console.log("Profile data saved to Firestore successfully");
+      
       setLocation("/matching");
     } catch (err) {
-      console.error("Error saving to local storage:", err);
-      // Fallback redirect even on error
+      console.error("Firebase submission failed, falling back to local storage:", err);
+      try {
+        localStorage.setItem("temp_profile", JSON.stringify(data));
+        console.log("Profile data saved to local storage fallback");
+      } catch (storageErr) {
+        console.error("Local storage fallback also failed:", storageErr);
+      }
       setLocation("/matching");
     }
   };
