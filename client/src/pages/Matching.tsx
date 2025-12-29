@@ -22,6 +22,7 @@ interface DuelProfile {
   country: string;
   languages: string[];
   gender?: string;
+  genderPreference?: string[];
   voiceIntroUrl?: string;
 }
 
@@ -37,7 +38,8 @@ const ALL_PROFILES: DuelProfile[] = [
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=sarah123",
     country: "United States",
     languages: ["English", "Mandarin"],
-    gender: "women"
+    gender: "women",
+    genderPreference: ["men"]
   },
   {
     id: 2,
@@ -50,7 +52,8 @@ const ALL_PROFILES: DuelProfile[] = [
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=marcus456",
     country: "United States",
     languages: ["English", "Spanish", "French"],
-    gender: "men"
+    gender: "men",
+    genderPreference: ["women"]
   },
   {
     id: 3,
@@ -63,7 +66,8 @@ const ALL_PROFILES: DuelProfile[] = [
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=elena789",
     country: "Mexico",
     languages: ["Spanish", "English"],
-    gender: "women"
+    gender: "women",
+    genderPreference: ["men", "women"]
   },
   {
     id: 4,
@@ -76,7 +80,8 @@ const ALL_PROFILES: DuelProfile[] = [
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=james101",
     country: "United States",
     languages: ["English", "Korean"],
-    gender: "men"
+    gender: "men",
+    genderPreference: ["women"]
   },
   {
     id: 5,
@@ -89,7 +94,8 @@ const ALL_PROFILES: DuelProfile[] = [
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=mia202",
     country: "Canada",
     languages: ["English", "French"],
-    gender: "women"
+    gender: "women",
+    genderPreference: ["men"]
   },
   {
     id: 6,
@@ -102,7 +108,8 @@ const ALL_PROFILES: DuelProfile[] = [
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=david303",
     country: "Japan",
     languages: ["Japanese", "English", "Korean"],
-    gender: "men"
+    gender: "men",
+    genderPreference: ["women"]
   },
   {
     id: 7,
@@ -115,7 +122,8 @@ const ALL_PROFILES: DuelProfile[] = [
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=olivia707",
     country: "United States",
     languages: ["English", "Spanish"],
-    gender: "women"
+    gender: "women",
+    genderPreference: ["men"]
   },
   {
     id: 8,
@@ -128,7 +136,8 @@ const ALL_PROFILES: DuelProfile[] = [
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=ryan808",
     country: "United States",
     languages: ["English"],
-    gender: "men"
+    gender: "men",
+    genderPreference: ["women"]
   },
   {
     id: 9,
@@ -141,7 +150,8 @@ const ALL_PROFILES: DuelProfile[] = [
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=sophia909",
     country: "United States",
     languages: ["English", "German"],
-    gender: "women"
+    gender: "women",
+    genderPreference: ["all"]
   },
   {
     id: 10,
@@ -154,7 +164,8 @@ const ALL_PROFILES: DuelProfile[] = [
     avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=daniel1010",
     country: "United States",
     languages: ["English", "Spanish"],
-    gender: "men"
+    gender: "men",
+    genderPreference: ["women"]
   }
 ];
 
@@ -164,6 +175,7 @@ interface UserProfile {
   location: string;
   country?: string;
   languages?: string[];
+  gender?: string[];
   genderPreference?: string[];
 }
 
@@ -189,6 +201,7 @@ function filterProfilesByPreferences(
   
   console.log("[FILTER] User country:", userProfile.country || "not set");
   console.log("[FILTER] User languages:", userProfile.languages || []);
+  console.log("[FILTER] User gender:", userProfile.gender || []);
   console.log("[FILTER] User gender preference (showMe):", userProfile.genderPreference || ["all"]);
   
   let filtered = [...profiles];
@@ -216,6 +229,25 @@ function filterProfilesByPreferences(
     console.log("[FILTER] After gender filter:", filtered.length, "profiles");
   } else {
     console.log("[FILTER] Gender preference is 'all', skipping gender filter");
+  }
+  
+  const userGenders = userProfile.gender || [];
+  if (userGenders.length > 0) {
+    console.log("[FILTER] Applying mutual compatibility filter for user genders:", userGenders);
+    const beforeMutual = filtered.length;
+    filtered = filtered.filter(p => {
+      const profileShowMe = p.genderPreference || ["all"];
+      if (profileShowMe.includes("all")) {
+        console.log(`[FILTER]   - ${p.name} showMe: all -> MUTUAL PASS`);
+        return true;
+      }
+      const isMutual = userGenders.some(g => profileShowMe.includes(g));
+      console.log(`[FILTER]   - ${p.name} showMe: [${profileShowMe.join(",")}] -> ${isMutual ? "MUTUAL PASS" : "MUTUAL FAIL"}`);
+      return isMutual;
+    });
+    console.log("[FILTER] After mutual compatibility filter:", filtered.length, "(removed", beforeMutual - filtered.length, ")");
+  } else {
+    console.log("[FILTER] User has no gender set, skipping mutual compatibility filter");
   }
   
   if (userProfile.languages && userProfile.languages.length > 0) {
@@ -531,12 +563,20 @@ export default function Matching() {
     if (storedProfile) {
       const parsed = JSON.parse(storedProfile);
       console.log("[DUEL] User profile loaded:", parsed);
+      const genderVal = parsed.gender;
+      let genderArray: string[] = [];
+      if (Array.isArray(genderVal)) {
+        genderArray = genderVal;
+      } else if (typeof genderVal === "string" && genderVal) {
+        genderArray = [genderVal];
+      }
       loadedProfile = {
         values: parsed.values || [],
         interests: parsed.interests || [],
         location: parsed.location || "",
         country: parsed.country,
         languages: parsed.languages || [],
+        gender: genderArray,
         genderPreference: parsed.genderPreference || ["all"]
       };
       setUserProfile(loadedProfile);

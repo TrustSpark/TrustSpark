@@ -26,15 +26,22 @@ interface ProfileData {
   country?: string;
   languages?: string[];
   voiceIntroUrl?: string;
-  gender?: string;
+  gender?: string | string[];
   genderPreference?: string[];
 }
 
-const GENDER_OPTIONS = [
-  { value: "men", label: "Men", icon: "♂" },
-  { value: "women", label: "Women", icon: "♀" },
-  { value: "nonbinary", label: "Non-binary", icon: "⚧" },
-  { value: "all", label: "All", icon: "∀" }
+const YOUR_GENDER_OPTIONS = [
+  { value: "men", label: "Man" },
+  { value: "women", label: "Woman" },
+  { value: "nonbinary", label: "Non-binary" },
+  { value: "other", label: "Other" }
+];
+
+const GENDER_PREF_OPTIONS = [
+  { value: "men", label: "Men" },
+  { value: "women", label: "Women" },
+  { value: "nonbinary", label: "Non-binary" },
+  { value: "all", label: "All" }
 ];
 
 const ALL_INTERESTS = ["Hiking", "Travel", "Cooking", "Music", "Art", "Reading", "Gaming", "Fitness", "Photography", "Tech", "Coffee", "Yoga"];
@@ -71,7 +78,7 @@ export default function Profile() {
   const [editCountry, setEditCountry] = useState<string>("");
   const [editLanguages, setEditLanguages] = useState<string[]>([]);
   const [editVoiceIntroUrl, setEditVoiceIntroUrl] = useState<string>("");
-  const [editGender, setEditGender] = useState<string>("");
+  const [editGender, setEditGender] = useState<string[]>([]);
   const [editGenderPreference, setEditGenderPreference] = useState<string[]>(["all"]);
 
   useEffect(() => {
@@ -142,8 +149,24 @@ export default function Profile() {
     setEditCountry(p.country || "");
     setEditLanguages(p.languages || []);
     setEditVoiceIntroUrl(p.voiceIntroUrl || "");
-    setEditGender(p.gender || "");
+    const genderVal = p.gender;
+    if (Array.isArray(genderVal)) {
+      setEditGender(genderVal);
+    } else if (typeof genderVal === "string" && genderVal) {
+      setEditGender([genderVal]);
+    } else {
+      setEditGender([]);
+    }
     setEditGenderPreference(p.genderPreference || ["all"]);
+  };
+
+  const toggleGender = (gender: string) => {
+    console.log("[PROFILE] Toggle gender:", gender);
+    setEditGender(prev => 
+      prev.includes(gender) 
+        ? prev.filter(g => g !== gender)
+        : [...prev, gender]
+    );
   };
 
   const startEditing = () => {
@@ -949,6 +972,34 @@ export default function Profile() {
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-lg flex items-center gap-2">
+                  <User className="h-5 w-5" />
+                  Your Gender
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground mb-3">
+                  How do you identify? Select all that apply.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {YOUR_GENDER_OPTIONS.map((option) => (
+                    <Badge 
+                      key={option.value}
+                      variant={editGender.includes(option.value) ? "default" : "outline"}
+                      className={`cursor-pointer ${editGender.includes(option.value) ? "" : "opacity-60"}`}
+                      onClick={() => toggleGender(option.value)}
+                      data-testid={`badge-gender-${option.value}`}
+                    >
+                      {editGender.includes(option.value) && <Check className="h-3 w-3 mr-1" />}
+                      {option.label}
+                    </Badge>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg flex items-center gap-2">
                   <Heart className="h-5 w-5" />
                   Show Me (Gender Preference)
                 </CardTitle>
@@ -958,7 +1009,7 @@ export default function Profile() {
                   Select who you'd like to see in your matches
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {GENDER_OPTIONS.map((option) => (
+                  {GENDER_PREF_OPTIONS.map((option) => (
                     <Badge 
                       key={option.value}
                       variant={editGenderPreference.includes(option.value) ? "default" : "outline"}
@@ -967,7 +1018,6 @@ export default function Profile() {
                       data-testid={`badge-gender-pref-${option.value}`}
                     >
                       {editGenderPreference.includes(option.value) && <Check className="h-3 w-3 mr-1" />}
-                      <span className="mr-1">{option.icon}</span>
                       {option.label}
                     </Badge>
                   ))}

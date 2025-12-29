@@ -15,6 +15,7 @@ const formSchema = z.object({
   age: z.coerce.number().min(18, "Must be at least 18"),
   location: z.string().min(1, "Location is required"),
   bio: z.string().optional(),
+  gender: z.array(z.string()).min(1, "Select at least one gender identity"),
   interests: z.array(z.string()).min(1, "Select at least one interest"),
   values: z.array(z.string()).min(1, "Select at least one value"),
   avatarUrl: z.string().optional(),
@@ -25,13 +26,19 @@ type FormData = z.infer<typeof formSchema>;
 
 const INTERESTS = ["Hiking", "Reading", "Cooking", "Travel", "Music", "Art", "Tech", "Gaming"];
 const VALUES = ["Honesty", "Family", "Ambition", "Empathy", "Adventure", "Creativity", "Sustainability"];
-const GENDER_OPTIONS = [
-  { value: "men", label: "Men", icon: "♂" },
-  { value: "women", label: "Women", icon: "♀" },
-  { value: "nonbinary", label: "Non-binary", icon: "⚧" },
-  { value: "all", label: "All", icon: "∀" }
+const YOUR_GENDER_OPTIONS = [
+  { value: "men", label: "Man" },
+  { value: "women", label: "Woman" },
+  { value: "nonbinary", label: "Non-binary" },
+  { value: "other", label: "Other" }
 ];
-const TOTAL_STEPS = 4;
+const GENDER_PREF_OPTIONS = [
+  { value: "men", label: "Men" },
+  { value: "women", label: "Women" },
+  { value: "nonbinary", label: "Non-binary" },
+  { value: "all", label: "All" }
+];
+const TOTAL_STEPS = 5;
 
 export default function Onboarding() {
   const [step, setStep] = useState(1);
@@ -45,6 +52,7 @@ export default function Onboarding() {
       age: undefined,
       location: "",
       bio: "",
+      gender: [],
       interests: [],
       values: [],
       avatarUrl: `https://api.dicebear.com/7.x/avataaars/svg?seed=${Math.random()}`,
@@ -52,9 +60,19 @@ export default function Onboarding() {
     }
   });
 
+  const watchedGender = watch("gender") || [];
   const watchedInterests = watch("interests") || [];
   const watchedValues = watch("values") || [];
   const watchedGenderPreference = watch("genderPreference") || ["all"];
+
+  const toggleGender = (gender: string) => {
+    const current = watchedGender;
+    const updated = current.includes(gender)
+      ? current.filter(g => g !== gender)
+      : [...current, gender];
+    setValue("gender", updated);
+    setStepError(null);
+  };
 
   const toggleItem = (field: "interests" | "values", item: string) => {
     const current = field === "interests" ? watchedInterests : watchedValues;
@@ -94,6 +112,14 @@ export default function Onboarding() {
   };
 
   const validateStep2 = (): boolean => {
+    if (watchedGender.length === 0) {
+      setStepError("Please select at least one gender identity");
+      return false;
+    }
+    return true;
+  };
+
+  const validateStep3 = (): boolean => {
     if (watchedInterests.length === 0) {
       setStepError("Please select at least one interest");
       return false;
@@ -101,7 +127,7 @@ export default function Onboarding() {
     return true;
   };
 
-  const validateStep3 = (): boolean => {
+  const validateStep4 = (): boolean => {
     if (watchedValues.length === 0) {
       setStepError("Please select at least one value");
       return false;
@@ -109,7 +135,7 @@ export default function Onboarding() {
     return true;
   };
 
-  const validateStep4 = (): boolean => {
+  const validateStep5 = (): boolean => {
     if (watchedGenderPreference.length === 0) {
       setStepError("Please select at least one preference");
       return false;
@@ -123,7 +149,7 @@ export default function Onboarding() {
     console.log("[FINISH_PROFILE] Form data received:", JSON.stringify(data, null, 2));
     
     console.log("[FINISH_PROFILE] Step 2: Validating gender preferences...");
-    if (!validateStep4()) {
+    if (!validateStep5()) {
       console.log("[FINISH_PROFILE] FAILED: No gender preference selected");
       return;
     }
@@ -137,6 +163,7 @@ export default function Onboarding() {
       age: data.age,
       location: data.location,
       bio: data.bio || "",
+      gender: data.gender,
       interests: data.interests,
       values: data.values,
       avatarUrl: data.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${Date.now()}`,
@@ -216,6 +243,11 @@ export default function Onboarding() {
       return;
     }
     
+    if (step === 4 && !validateStep4()) {
+      console.log("Step 4 validation failed");
+      return;
+    }
+    
     console.log(`Moving from step ${step} to step ${step + 1}`);
     setStep(s => s + 1);
   };
@@ -228,7 +260,7 @@ export default function Onboarding() {
     setStep(s => s - 1);
   };
 
-  const stepLabels = ["Basics", "Interests", "Values", "Preferences"];
+  const stepLabels = ["Basics", "Your Gender", "Interests", "Values", "Preferences"];
 
   return (
     <div className="min-h-screen bg-background p-6 flex flex-col justify-center max-w-md mx-auto">
@@ -267,15 +299,17 @@ export default function Onboarding() {
         
         <h2 className="mt-6 text-3xl font-bold font-display">
           {step === 1 && "Tell us about you"}
-          {step === 2 && "What are you into?"}
-          {step === 3 && "Core Values"}
-          {step === 4 && "Who do you want to meet?"}
+          {step === 2 && "Your Gender"}
+          {step === 3 && "What are you into?"}
+          {step === 4 && "Core Values"}
+          {step === 5 && "Who do you want to meet?"}
         </h2>
         <p className="text-muted-foreground mt-2">
           {step === 1 && "Let's start with the basics."}
-          {step === 2 && "Pick your interests."}
-          {step === 3 && "Select values that matter to you."}
-          {step === 4 && "Select who you'd like to see."}
+          {step === 2 && "How do you identify? Select all that apply."}
+          {step === 3 && "Pick your interests."}
+          {step === 4 && "Select values that matter to you."}
+          {step === 5 && "Select who you'd like to see."}
         </p>
       </div>
 
@@ -312,6 +346,27 @@ export default function Onboarding() {
 
         {step === 2 && (
           <div className="grid grid-cols-2 gap-3 animate-in fade-in slide-in-from-right-8 duration-300">
+            {YOUR_GENDER_OPTIONS.map(option => (
+              <button
+                key={option.value}
+                type="button"
+                data-testid={`button-gender-${option.value}`}
+                onClick={() => toggleGender(option.value)}
+                className={clsx(
+                  "p-4 rounded-xl text-sm font-semibold transition-all duration-200 border-2",
+                  watchedGender.includes(option.value)
+                    ? "border-primary bg-primary/5 text-primary shadow-sm"
+                    : "border-transparent bg-white dark:bg-muted shadow-sm hover:border-primary/20 text-muted-foreground"
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="grid grid-cols-2 gap-3 animate-in fade-in slide-in-from-right-8 duration-300">
             {INTERESTS.map(interest => (
               <button
                 key={interest}
@@ -331,7 +386,7 @@ export default function Onboarding() {
           </div>
         )}
 
-        {step === 3 && (
+        {step === 4 && (
           <div className="grid grid-cols-2 gap-3 animate-in fade-in slide-in-from-right-8 duration-300">
             {VALUES.map(value => (
               <button
@@ -352,22 +407,21 @@ export default function Onboarding() {
           </div>
         )}
 
-        {step === 4 && (
+        {step === 5 && (
           <div className="grid grid-cols-2 gap-3 animate-in fade-in slide-in-from-right-8 duration-300">
-            {GENDER_OPTIONS.map(option => (
+            {GENDER_PREF_OPTIONS.map(option => (
               <button
                 key={option.value}
                 type="button"
                 data-testid={`button-gender-pref-${option.value}`}
                 onClick={() => toggleGenderPreference(option.value)}
                 className={clsx(
-                  "p-4 rounded-xl text-sm font-semibold transition-all duration-200 border-2 flex items-center justify-center gap-2",
+                  "p-4 rounded-xl text-sm font-semibold transition-all duration-200 border-2",
                   watchedGenderPreference.includes(option.value)
                     ? "border-primary bg-primary/5 text-primary shadow-sm"
                     : "border-transparent bg-white dark:bg-muted shadow-sm hover:border-primary/20 text-muted-foreground"
                 )}
               >
-                <span className="text-lg">{option.icon}</span>
                 {option.label}
               </button>
             ))}
