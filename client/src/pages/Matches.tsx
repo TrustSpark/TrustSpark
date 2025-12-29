@@ -1,68 +1,167 @@
 import { useState, useEffect } from "react";
 import { NavBar } from "@/components/NavBar";
-import { Loader2, MessageCircle, Heart, Star, Users, RefreshCw, User } from "lucide-react";
+import { Loader2, MessageCircle, Heart, Users, User } from "lucide-react";
 import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
+import { db, isFirebaseConfigured } from "@/lib/firebase";
+import { collection, query, where, onSnapshot, orderBy, doc, getDoc } from "firebase/firestore";
 
-interface StoredMatch {
-  matchId: number;
+interface MatchData {
+  matchId: string;
   matchedUserId: string;
   matchedUserName: string;
+  matchedUserAvatar: string;
   matchScore: number;
   timestamp: number;
   status: string;
 }
 
-const MATCH_AVATARS: Record<number, string> = {
-  1: "https://api.dicebear.com/7.x/avataaars/svg?seed=sarah123",
-  2: "https://api.dicebear.com/7.x/avataaars/svg?seed=marcus456",
-  3: "https://api.dicebear.com/7.x/avataaars/svg?seed=elena789"
-};
-
 export default function Matches() {
   const [, setLocation] = useLocation();
-  const [matches, setMatches] = useState<StoredMatch[]>([]);
+  const [matches, setMatches] = useState<MatchData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    console.log("[MATCHES] Loading matches from localStorage");
+    console.log("[MATCHES] Setting up matches listener");
+    const currentUserId = localStorage.getItem("temp_user_id");
     
-    const mutualMatches = localStorage.getItem("mutual_matches");
-    const localMatches = localStorage.getItem("local_matches");
-    
-    let allMatches: StoredMatch[] = [];
-    
-    if (mutualMatches) {
-      const parsed = JSON.parse(mutualMatches);
-      console.log("[MATCHES] Found mutual_matches:", parsed.length);
-      allMatches = [...allMatches, ...parsed];
+    if (!currentUserId) {
+      console.log("[MATCHES] No user ID found");
+      setIsLoading(false);
+      return;
     }
-    
-    if (localMatches) {
-      const parsed = JSON.parse(localMatches) as StoredMatch[];
-      console.log("[MATCHES] Found local_matches:", parsed.length);
-      allMatches = [...allMatches, ...parsed];
-    }
-    
-    const uniqueMatches = allMatches.reduce((acc: StoredMatch[], match) => {
-      const exists = acc.find(m => m.matchId === match.matchId);
-      if (!exists) {
-        acc.push(match);
+
+    const loadLocalMatches = (): MatchData[] => {
+      const mutualMatches = localStorage.getItem("mutual_matches");
+      const localMatches = localStorage.getItem("local_matches");
+      
+      let allMatches: MatchData[] = [];
+      
+      if (mutualMatches) {
+        try {
+          const parsed = JSON.parse(mutualMatches);
+          allMatches = [...allMatches, ...parsed.map((m: any) => ({
+            matchId: String(m.matchId || m.id),
+            odUserId: m.matchedUserId || m.userId,
+            matchedUserName: m.matchedUserName || m.name || "Unknown",
+            matchedUserAvatar: m.matchedUserAvatar || m.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.matchId}`,
+            matchScore: m.matchScore || 85,
+            timestamp: m.timestamp || Date.now(),
+            status: m.status || "matched"
+          }))];
+        } catch (e) {
+          console.warn("[MATCHES] Error parsing mutual_matches:", e);
+        }
       }
-      return acc;
-    }, []);
-    
-    uniqueMatches.sort((a, b) => b.timestamp - a.timestamp);
-    
-    console.log("[MATCHES] Total unique matches:", uniqueMatches.length);
-    setMatches(uniqueMatches);
-    setIsLoading(false);
+      
+      if (localMatches) {
+        try {
+          const parsed = JSON.parse(localMatches);
+          allMatches = [...allMatches, ...parsed.map((m: any) => ({
+            matchId: String(m.matchId || m.id),
+            matchedUserId: m.matchedUserId || m.userId,
+            matchedUserName: m.matchedUserName || m.name || "Unknown",
+            matchedUserAvatar: m.matchedUserAvatar || m.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${m.matchId}`,
+            matchScore: m.matchScore || 85,
+            timestamp: m.timestamp || Date.now(),
+            status: m.status || "matched"
+          }))];
+        } catch (e) {
+          console.warn("[MATCHES] Error parsing local_matches:", e);
+        }
+      }
+
+      return allMatches;
+    };
+
+    if (!isFirebaseConfigured()) {
+      console.log("[MATCHES] Firebase not configured, using localStorage only");
+      const localMatches = loadLocalMatches();
+      setMatches(localMatches);
+      setIsLoading(false);
+      return;
+    }
+
+    const matchesRef = collection(db, "matches");
+    const q = query(
+      matchesRef,
+      where("users", "array-contains", currentUserId),
+      where("status", "==", "mutual")
+    );
+
+    const unsubscribe = onSnapshot(q, 
+      async (snapshot) => {
+        console.log("[MATCHES] Firestore snapshot received:", snapshot.docs.length, "matches");
+        
+        const firestoreMatches: MatchData[] = [];
+        
+        for (const docSnap of snapshot.docs) {
+          const data = docSnap.data();
+          const otherUserId = data.users?.find((id: string) => id !== currentUserId);
+          
+          let matchedUserName = data.matchedUserName || "Unknown";
+          let matchedUserAvatar = data.matchedUserAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${otherUserId}`;
+          
+          if (otherUserId && (!data.matchedUserName || !data.matchedUserAvatar)) {
+            try {
+              const profileRef = doc(db, "profiles", otherUserId);
+              const profileSnap = await getDoc(profileRef);
+              if (profileSnap.exists()) {
+                const profileData = profileSnap.data();
+                matchedUserName = profileData.name || matchedUserName;
+                matchedUserAvatar = profileData.avatarUrl || matchedUserAvatar;
+              }
+            } catch (err) {
+              console.warn("[MATCHES] Could not fetch profile for", otherUserId);
+            }
+          }
+          
+          firestoreMatches.push({
+            matchId: docSnap.id,
+            matchedUserId: otherUserId || "",
+            matchedUserName,
+            matchedUserAvatar,
+            matchScore: data.matchScore || 85,
+            timestamp: data.createdAt?.toMillis?.() || data.timestamp || Date.now(),
+            status: data.status || "mutual"
+          });
+        }
+        
+        const localMatches = loadLocalMatches();
+        
+        const allMatches = [...firestoreMatches, ...localMatches];
+        const uniqueMatches = allMatches.reduce((acc: MatchData[], match) => {
+          const exists = acc.find(m => m.matchId === match.matchId);
+          if (!exists) {
+            acc.push(match);
+          }
+          return acc;
+        }, []);
+        
+        uniqueMatches.sort((a, b) => b.timestamp - a.timestamp);
+        
+        console.log("[MATCHES] Total unique matches:", uniqueMatches.length);
+        setMatches(uniqueMatches);
+        setIsLoading(false);
+      },
+      (error) => {
+        console.error("[MATCHES] Firestore listener error:", error);
+        const localMatches = loadLocalMatches();
+        setMatches(localMatches);
+        setIsLoading(false);
+      }
+    );
+
+    return () => {
+      console.log("[MATCHES] Cleaning up listener");
+      unsubscribe();
+    };
   }, []);
 
-  const handleOpenChat = (matchId: number) => {
+  const handleOpenChat = (matchId: string) => {
     console.log("[MATCHES] Opening chat for match ID:", matchId);
     setLocation(`/messages/${matchId}`);
   };
@@ -151,7 +250,7 @@ export default function Matches() {
             {matches.map((match) => (
               <Card 
                 key={match.matchId} 
-                className="overflow-hidden cursor-pointer hover-elevate"
+                className="overflow-visible cursor-pointer hover-elevate"
                 onClick={() => handleOpenChat(match.matchId)}
                 data-testid={`card-match-${match.matchId}`}
               >
@@ -159,14 +258,14 @@ export default function Matches() {
                   <div className="flex items-center gap-4">
                     <div className="w-14 h-14 rounded-full overflow-hidden bg-muted border-2 border-primary/20 shrink-0">
                       <img 
-                        src={MATCH_AVATARS[match.matchId] || `https://api.dicebear.com/7.x/avataaars/svg?seed=match${match.matchId}`}
+                        src={match.matchedUserAvatar}
                         alt={match.matchedUserName}
                         className="w-full h-full object-cover"
                       />
                     </div>
                     
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-bold text-lg truncate" data-testid={`text-match-name-${match.matchId}`}>
                           {match.matchedUserName}
                         </h3>
