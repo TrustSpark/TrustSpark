@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Heart, X, User, MessageCircle, MapPin, RefreshCw, Sparkles, Flame, ThumbsDown, Globe, Languages, Undo2, Play, Pause, Volume2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import { db, isFirebaseConfigured } from "@/lib/firebase";
 import { collection, addDoc, serverTimestamp, getDocs, query, where, doc, getDoc, setDoc } from "firebase/firestore";
 import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
@@ -914,7 +915,12 @@ export default function Matching() {
       
       toast({
         title: "Matched!",
-        description: `You and ${profile.name} sparked each other! Check Matches to chat.`,
+        description: `You and ${profile.name} sparked each other!`,
+        action: (
+          <ToastAction altText="Check Matches" onClick={() => setLocation("/matches")}>
+            Check Matches
+          </ToastAction>
+        ),
       });
       
       console.log("[SPARK] Removing both cards and loading new pair...");
