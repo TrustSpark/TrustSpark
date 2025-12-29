@@ -103,6 +103,32 @@ const ALL_PROFILES: DuelProfile[] = [
     country: "Japan",
     languages: ["Japanese", "English", "Korean"],
     gender: "men"
+  },
+  {
+    id: 7,
+    name: "Alex Rivera",
+    age: 25,
+    location: "San Francisco, CA",
+    bio: "Non-binary artist and musician. Creating inclusive spaces through art.",
+    interests: ["Art", "Music", "Activism", "Coffee"],
+    values: ["Creativity", "Empathy", "Honesty"],
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=alex707",
+    country: "United States",
+    languages: ["English", "Spanish"],
+    gender: "nonbinary"
+  },
+  {
+    id: 8,
+    name: "Jordan Lee",
+    age: 30,
+    location: "Oakland, CA",
+    bio: "They/them. Tech worker by day, DJ by night. Always learning.",
+    interests: ["Music", "Tech", "Gaming", "Travel"],
+    values: ["Adventure", "Growth", "Sustainability"],
+    avatarUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=jordan808",
+    country: "United States",
+    languages: ["English", "Korean"],
+    gender: "nonbinary"
   }
 ];
 
@@ -119,23 +145,51 @@ function getSharedLanguages(userLangs: string[], profileLangs: string[]): string
   return userLangs.filter(l => profileLangs.includes(l));
 }
 
-function filterProfilesByPreferences(profiles: DuelProfile[], userProfile: UserProfile | null): DuelProfile[] {
-  if (!userProfile) return profiles;
+function filterProfilesByPreferences(
+  profiles: DuelProfile[], 
+  userProfile: UserProfile | null,
+  excludeIds: (number | string)[] = [],
+  currentUserId?: string | null
+): DuelProfile[] {
+  console.log("[FILTER] ========================================");
+  console.log("[FILTER] Input profiles:", profiles.length);
+  console.log("[FILTER] Exclude IDs:", excludeIds);
+  console.log("[FILTER] Current user ID:", currentUserId || "not set");
   
-  console.log("[FILTER] ===================");
+  if (!userProfile) {
+    console.log("[FILTER] No user profile, returning all profiles");
+    return profiles;
+  }
+  
   console.log("[FILTER] User country:", userProfile.country || "not set");
   console.log("[FILTER] User languages:", userProfile.languages || []);
-  console.log("[FILTER] User gender preference:", userProfile.genderPreference || ["all"]);
+  console.log("[FILTER] User gender preference (showMe):", userProfile.genderPreference || ["all"]);
   
-  let filtered = profiles;
+  let filtered = [...profiles];
+  
+  if (currentUserId) {
+    const beforeSelf = filtered.length;
+    filtered = filtered.filter(p => String(p.id) !== currentUserId);
+    console.log("[FILTER] After self exclusion:", filtered.length, "(removed", beforeSelf - filtered.length, ")");
+  }
+  
+  if (excludeIds.length > 0) {
+    const beforeExclude = filtered.length;
+    filtered = filtered.filter(p => !excludeIds.includes(p.id) && !excludeIds.includes(String(p.id)));
+    console.log("[FILTER] After matched/excluded:", filtered.length, "(removed", beforeExclude - filtered.length, ")");
+  }
   
   const genderPref = userProfile.genderPreference || ["all"];
   if (!genderPref.includes("all") && genderPref.length > 0) {
+    console.log("[FILTER] Applying gender filter for:", genderPref);
     filtered = filtered.filter(p => {
-      if (!p.gender) return true;
-      return genderPref.includes(p.gender);
+      const match = !p.gender || genderPref.includes(p.gender);
+      console.log(`[FILTER]   - ${p.name} (${p.gender || "unknown"}): ${match ? "PASS" : "FAIL"}`);
+      return match;
     });
     console.log("[FILTER] After gender filter:", filtered.length, "profiles");
+  } else {
+    console.log("[FILTER] Gender preference is 'all', skipping gender filter");
   }
   
   if (userProfile.languages && userProfile.languages.length > 0) {
@@ -145,14 +199,15 @@ function filterProfilesByPreferences(profiles: DuelProfile[], userProfile: UserP
     });
     if (langFiltered.length >= 2) {
       filtered = langFiltered;
+      console.log("[FILTER] After language filter:", filtered.length, "profiles");
+    } else {
+      console.log("[FILTER] Language filter would leave <2 profiles, skipping");
     }
-    console.log("[FILTER] After language filter:", filtered.length, "profiles");
   }
   
-  if (filtered.length < 2) {
-    console.log("[FILTER] Not enough matches, returning all profiles");
-    return profiles;
-  }
+  console.log("[FILTER] Final result:", filtered.length, "profiles");
+  filtered.forEach(p => console.log(`[FILTER]   - ${p.name} (${p.gender}, ${p.location})`));
+  console.log("[FILTER] ========================================");
   
   return filtered;
 }
@@ -475,11 +530,8 @@ export default function Matching() {
       console.log("[DUEL] Total profiles loaded:", profiles.length);
       profiles.forEach(p => console.log(`[DUEL] Profile: ${p.name} (ID: ${p.id}, Gender: ${p.gender})`));
       
-      const matchedIdSet = new Set(matchedIds);
-      const unmatchedProfiles = profiles.filter(p => !matchedIdSet.has(p.id));
-      console.log("[DUEL] After excluding matched:", unmatchedProfiles.length);
-      
-      const filteredProfiles = filterProfilesByPreferences(unmatchedProfiles, loadedProfile);
+      const currentUserId = localStorage.getItem("temp_user_id");
+      const filteredProfiles = filterProfilesByPreferences(profiles, loadedProfile, matchedIds, currentUserId);
       console.log("[DUEL] After filtering by preferences:", filteredProfiles.length);
       
       setAvailableProfiles(filteredProfiles);
@@ -488,7 +540,7 @@ export default function Matching() {
       if (filteredProfiles.length < 2) {
         toast({
           title: "No duels available",
-          description: "Try adjusting your preferences or check back later for new profiles!",
+          description: "Adjust preferences?",
           variant: "destructive"
         });
       }
@@ -526,12 +578,22 @@ export default function Matching() {
               ...userProfile,
               genderPreference: parsed.genderPreference || ["all"]
             };
-            const filteredProfiles = filterProfilesByPreferences(profiles, updatedUserProfile);
+            const currentUserId = localStorage.getItem("temp_user_id");
+            const matchedIds = JSON.parse(localStorage.getItem("mutual_matches") || "[]").map((m: any) => Number(m.matchId));
+            const filteredProfiles = filterProfilesByPreferences(profiles, updatedUserProfile, matchedIds, currentUserId);
             console.log("[DUEL] Refreshed with", filteredProfiles.length, "profiles after preference change");
             setAvailableProfiles(filteredProfiles);
             setProcessedIds(new Set());
             setDuelPair(null);
             localStorage.setItem("processed_profiles", "[]");
+            
+            if (filteredProfiles.length < 2) {
+              toast({
+                title: "No duels available",
+                description: "Adjust preferences?",
+                variant: "destructive"
+              });
+            }
           };
           refreshDeck();
         }
@@ -868,8 +930,9 @@ export default function Matching() {
       } catch (e) {}
     }
     
-    const unmatchedProfiles = profiles.filter(p => !matchedIds.has(p.id));
-    const filteredProfiles = filterProfilesByPreferences(unmatchedProfiles, userProfile);
+    const currentUserId = localStorage.getItem("temp_user_id");
+    const matchedIdArray = Array.from(matchedIds);
+    const filteredProfiles = filterProfilesByPreferences(profiles, userProfile, matchedIdArray, currentUserId);
     console.log("[DUEL] Refresh: filtered to", filteredProfiles.length, "profiles");
     
     setAvailableProfiles(filteredProfiles);
@@ -881,7 +944,7 @@ export default function Matching() {
     if (filteredProfiles.length < 2) {
       toast({
         title: "No duels available",
-        description: "Try adjusting your preferences or check back later!",
+        description: "Adjust preferences?",
         variant: "destructive"
       });
     } else {
