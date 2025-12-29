@@ -409,7 +409,7 @@ export default function Profile() {
       setIsRecording(true);
       setRecordingTime(0);
       
-      recordingTimerRef.current = setInterval(() => {
+      recordingTimerRef.current = window.setInterval(() => {
         setRecordingTime(prev => {
           if (prev >= 29) {
             stopRecording();
