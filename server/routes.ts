@@ -14,6 +14,75 @@ export async function registerRoutes(
   await setupAuth(app);
   registerAuthRoutes(app);
   registerChatRoutes(app);
+  registerImageRoutes(app);
+
+  // AI Assistant Special Routes
+  app.get("/api/ai-assistant", async (req, res) => {
+    if (!req.isAuthenticated()) return res.sendStatus(401);
+    const assistantId = "ai_assistant";
+    let profile = await storage.getProfile(assistantId);
+    
+    if (!profile) {
+      await authStorage.upsertUser({
+        id: assistantId,
+        email: "assistant@trustspark.ai",
+        firstName: "Sparky",
+        lastName: "AI",
+        profileImageUrl: "https://api.dicebear.com/7.x/bottts/svg?seed=Sparky"
+      });
+      
+      profile = await storage.createProfile({
+        userId: assistantId,
+        age: 0,
+        location: "The Cloud",
+        bio: "Your personal relationship wingman. Here to help you spark meaningful connections.",
+        interests: ["Advice", "Matchmaking", "Profile Building"],
+        values: ["Trust", "Honesty", "Spark"],
+        isVerified: true,
+        avatarUrl: "https://api.dicebear.com/7.x/bottts/svg?seed=Sparky"
+      });
+    }
+    res.json(profile);
+  });
+
+  app.post("/api/ai-assistant/chat", async (req, res) => {
+    if (!req.isAuthenticated()) return res.sendStatus(401);
+    const { content } = req.body;
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+
+    try {
+      const OpenAI = (await import("openai")).default;
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const stream = await openai.chat.completions.create({
+        model: "gpt-5",
+        messages: [
+          { role: "system", content: "You are Sparky, a friendly and trustworthy AI relationship assistant for TrustSpark dating app. You help users with relationship advice, profile building, and conversation starters. You are supportive, honest, and focus on deep, meaningful connections." },
+          { role: "user", content }
+        ],
+        stream: true,
+      });
+
+      for await (const chunk of stream) {
+        const text = chunk.choices[0]?.delta?.content || "";
+        if (text) {
+          res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (error) {
+      console.error("AI Chat Error:", error);
+      res.write(`data: ${JSON.stringify({ error: "Failed to connect to AI" })}\n\n`);
+      res.end();
+    }
+  });
 
   // Profile Routes
   app.get(api.profiles.me.path, async (req, res) => {

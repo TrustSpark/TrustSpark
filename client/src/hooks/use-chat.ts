@@ -58,13 +58,13 @@ export function useCreateConversation() {
 }
 
 // Custom hook for SSE streaming chat
-export function useChatStream(conversationId: number) {
+export function useChatStream(conversationId: number | 'ai') {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const queryClient = useQueryClient();
 
   // Load initial messages from react-query
-  const { data: conversation } = useConversation(conversationId);
+  const { data: conversation } = useConversation(typeof conversationId === 'number' ? conversationId : 0);
   
   useEffect(() => {
     if (conversation?.messages) {
@@ -80,7 +80,11 @@ export function useChatStream(conversationId: number) {
     setMessages(prev => [...prev, userMsg]);
 
     try {
-      const response = await fetch(`/api/conversations/${conversationId}/messages`, {
+      const url = conversationId === 'ai' 
+        ? '/api/ai-assistant/chat'
+        : `/api/conversations/${conversationId}/messages`;
+
+      const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content }),

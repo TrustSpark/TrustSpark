@@ -34,6 +34,15 @@ export default function Landing() {
           <Button onClick={handleLogin} size="lg" className="w-full text-lg shadow-xl shadow-primary/20">
             Get Started
           </Button>
+
+          <Button 
+            variant="outline" 
+            size="lg" 
+            className="w-full text-lg bg-white/10 backdrop-blur-sm border-border"
+            onClick={() => window.location.href = "/messages/ai"}
+          >
+            Talk to AI Assistant
+          </Button>
           
           <div className="grid grid-cols-2 gap-4 mt-8">
             <div className="bg-card p-4 rounded-2xl shadow-sm border border-border/50 flex flex-col items-center gap-2">
