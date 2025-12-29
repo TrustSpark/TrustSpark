@@ -290,10 +290,16 @@ export default function Matching() {
     }
     
     try {
-      const profilesRef = collection(db, "profiles");
-      const snapshot = await getDocs(profilesRef);
+      const timeoutPromise = new Promise<null>((_, reject) => 
+        setTimeout(() => reject(new Error("Firestore timeout")), 3000)
+      );
       
-      if (snapshot.empty) {
+      const profilesRef = collection(db, "profiles");
+      const snapshotPromise = getDocs(profilesRef);
+      
+      const snapshot = await Promise.race([snapshotPromise, timeoutPromise]) as any;
+      
+      if (!snapshot || snapshot.empty) {
         console.log("[FIRESTORE] No profiles found, using fallback");
         return ALL_PROFILES;
       }
@@ -301,7 +307,7 @@ export default function Matching() {
       const firestoreProfiles: DuelProfile[] = [];
       const currentUserId = localStorage.getItem("temp_user_id");
       
-      snapshot.forEach((doc) => {
+      snapshot.forEach((doc: any) => {
         const data = doc.data();
         if (doc.id !== currentUserId) {
           firestoreProfiles.push({
