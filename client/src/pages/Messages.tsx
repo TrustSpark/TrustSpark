@@ -3,10 +3,9 @@ import { useLocation, useParams } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Send } from "lucide-react";
-import { auth, rtdb } from "@/lib/firebase";
-import { ref, push, onValue, off, serverTimestamp, query, orderByChild, limitToLast } from "firebase/database";
-import { signInAnonymously } from "firebase/auth";
+import { ArrowLeft, Send, Wifi, WifiOff } from "lucide-react";
+import { rtdb, isFirebaseConfigured } from "@/lib/firebase";
+import { ref, push, onValue, serverTimestamp, query, orderByChild, limitToLast } from "firebase/database";
 import trustsparkLogo from "@assets/trustspark_logo_1766979946297.jpg";
 
 interface Message {
@@ -65,60 +64,46 @@ export default function Messages() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(false);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(true);
   const match = MATCHES[matchId];
 
   useEffect(() => {
-    console.log("=== MESSAGES PAGE LOADED ===");
-    console.log("Match ID:", matchId);
+    console.log("[CHAT] ===================");
+    console.log("[CHAT] Messages page loaded");
+    console.log("[CHAT] Match ID:", matchId);
     
-    const initAuth = async () => {
-      try {
-        let user = auth.currentUser;
-        if (!user) {
-          console.log("No user, signing in anonymously...");
-          const cred = await signInAnonymously(auth);
-          user = cred.user;
-        }
-        console.log("User ID:", user.uid);
-        setUserId(user.uid);
-      } catch (err: any) {
-        console.error("Auth error:", err);
-        const fallbackId = localStorage.getItem("temp_user_id") || `user_${Date.now()}`;
-        localStorage.setItem("temp_user_id", fallbackId);
-        setUserId(fallbackId);
-      }
-    };
-    
-    initAuth();
+    const storedUserId = localStorage.getItem("temp_user_id") || `user_${Date.now()}`;
+    localStorage.setItem("temp_user_id", storedUserId);
+    console.log("[CHAT] User ID:", storedUserId);
+    setUserId(storedUserId);
   }, [matchId]);
 
   useEffect(() => {
     if (!userId || !matchId) return;
     
     const roomId = generateRoomId(userId, matchId);
-    console.log("Subscribing to room:", roomId);
+    console.log("[CHAT] ===================");
+    console.log("[CHAT] Setting up message listener");
+    console.log("[CHAT] Room ID:", roomId);
     
-    // Load from localStorage first as fallback
     const stored = localStorage.getItem(`messages_${matchId}`);
     if (stored) {
       try {
         const localMessages = JSON.parse(stored);
         setMessages(localMessages);
-        console.log("Loaded", localMessages.length, "messages from localStorage");
+        console.log("[CHAT] Loaded", localMessages.length, "messages from localStorage");
       } catch (e) {
-        console.error("Failed to parse localStorage messages:", e);
+        console.error("[CHAT] Failed to parse localStorage messages:", e);
       }
     }
     
-    // Set timeout - if Firebase doesn't respond in 3 seconds, stop loading
     loadingRef.current = true;
     const timeout = setTimeout(() => {
       if (loadingRef.current) {
-        console.log("Firebase timeout - using localStorage fallback");
+        console.log("[CHAT] Firebase timeout - using localStorage only");
         loadingRef.current = false;
         setIsLoading(false);
       }
@@ -129,10 +114,12 @@ export default function Messages() {
     try {
       const messagesRef = ref(rtdb, `messages/${roomId}`);
       const messagesQuery = query(messagesRef, orderByChild("timestamp"), limitToLast(100));
+      console.log("[CHAT] Subscribing to Firebase RTDB...");
       
       unsubscribe = onValue(messagesQuery, (snapshot) => {
         clearTimeout(timeout);
         loadingRef.current = false;
+        setIsOnline(true);
         const data = snapshot.val();
         if (data) {
           const messageList: Message[] = Object.entries(data).map(([id, msg]: [string, any]) => ({
@@ -145,25 +132,27 @@ export default function Messages() {
           messageList.sort((a, b) => a.timestamp - b.timestamp);
           setMessages(messageList);
           localStorage.setItem(`messages_${matchId}`, JSON.stringify(messageList));
-          console.log("Loaded", messageList.length, "messages from Firebase");
+          console.log("[CHAT] SUCCESS: Loaded", messageList.length, "messages from Firebase");
         } else {
-          console.log("No messages in Firebase");
+          console.log("[CHAT] No messages in Firebase room yet");
         }
         setIsLoading(false);
-      }, (err) => {
+      }, (err: any) => {
         clearTimeout(timeout);
         loadingRef.current = false;
-        console.error("Firebase read error:", err);
+        setIsOnline(false);
+        console.error("[CHAT] Firebase listener error:", err.message || err);
         setIsLoading(false);
       });
-    } catch (err) {
+    } catch (err: any) {
       clearTimeout(timeout);
       loadingRef.current = false;
-      console.error("Firebase setup error:", err);
+      console.error("[CHAT] Firebase setup error:", err.message || err);
       setIsLoading(false);
     }
     
     return () => {
+      console.log("[CHAT] Cleaning up message listener");
       clearTimeout(timeout);
       if (unsubscribe) unsubscribe();
     };
@@ -176,43 +165,51 @@ export default function Messages() {
   const sendMessage = async () => {
     if (!newMessage.trim() || !userId || isSending) return;
     
-    console.log("[CHAT] Send button clicked");
+    console.log("[SEND] ===================");
+    console.log("[SEND] Send triggered");
+    console.log("[SEND] Message:", newMessage.trim());
     setIsSending(true);
     
     const modResult = await moderateMessage(newMessage.trim());
     const cleanedText = modResult.cleanedText;
     
     if (modResult.flagged) {
-      console.log("[CHAT] Message was flagged by moderation");
+      console.log("[SEND] WARNING: Message was flagged by moderation");
     }
     
-    console.log("[CHAT] Sending message:", cleanedText);
-    
-    const messageData = {
+    const localId = `local_${Date.now()}`;
+    const messageData: Message = {
+      id: localId,
       text: cleanedText,
       senderId: userId,
       senderName: "You",
       timestamp: Date.now()
     };
     
+    console.log("[SEND] Optimistic update - showing message immediately");
+    const optimisticMessages = [...messages, messageData];
+    setMessages(optimisticMessages);
+    localStorage.setItem(`messages_${matchId}`, JSON.stringify(optimisticMessages));
+    setNewMessage("");
+    
+    const roomId = generateRoomId(userId, matchId);
+    console.log("[SEND] Sending to Firebase room:", roomId);
+    
     try {
-      const roomId = generateRoomId(userId, matchId);
       const messagesRef = ref(rtdb, `messages/${roomId}`);
       await push(messagesRef, {
-        ...messageData,
+        text: cleanedText,
+        senderId: userId,
+        senderName: "You",
         timestamp: serverTimestamp()
       });
-      console.log("Message sent to Firebase");
-      setNewMessage("");
+      console.log("[SEND] SUCCESS: Message synced to Firebase");
     } catch (err: any) {
-      console.error("Send failed:", err);
-      const localMessages = [...messages, { ...messageData, id: `local_${Date.now()}` }];
-      setMessages(localMessages);
-      localStorage.setItem(`messages_${matchId}`, JSON.stringify(localMessages));
-      console.log("Message saved locally");
-      setNewMessage("");
+      console.error("[SEND] Firebase sync failed:", err.message || err);
+      console.log("[SEND] Message saved locally (will sync later)");
     } finally {
       setIsSending(false);
+      console.log("[SEND] Complete");
     }
   };
 
@@ -257,7 +254,19 @@ export default function Messages() {
           </div>
           <div className="flex-1">
             <h1 className="text-lg font-bold" data-testid="text-match-name">{match.name}</h1>
-            <p className="text-xs text-muted-foreground">Chat</p>
+            <div className="flex items-center gap-1 text-xs text-muted-foreground">
+              {isOnline ? (
+                <>
+                  <Wifi className="h-3 w-3 text-green-500" />
+                  <span>Online</span>
+                </>
+              ) : (
+                <>
+                  <WifiOff className="h-3 w-3 text-yellow-500" />
+                  <span>Offline mode</span>
+                </>
+              )}
+            </div>
           </div>
           <img 
             src={trustsparkLogo} 
@@ -268,12 +277,6 @@ export default function Messages() {
       </header>
 
       <div className="flex-1 overflow-y-auto p-4 max-w-2xl mx-auto w-full">
-        {error && (
-          <div className="p-3 mb-4 bg-destructive/10 border border-destructive/20 rounded-lg text-sm text-destructive">
-            {error}
-          </div>
-        )}
-        
         {isLoading ? (
           <div className="flex items-center justify-center h-full">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
