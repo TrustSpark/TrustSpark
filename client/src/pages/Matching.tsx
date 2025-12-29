@@ -438,7 +438,7 @@ export default function Matching() {
     const processed = JSON.parse(localStorage.getItem("processed_profiles") || "[]");
     
     const getMatchedProfileIds = (): number[] => {
-      const matchedIds: number[] = [];
+      const matchedIdSet = new Set<number>();
       const mutualMatches = localStorage.getItem("mutual_matches");
       const localMatches = localStorage.getItem("local_matches");
       
@@ -446,7 +446,7 @@ export default function Matching() {
         try {
           const parsed = JSON.parse(mutualMatches);
           parsed.forEach((m: any) => {
-            if (m.matchId) matchedIds.push(Number(m.matchId));
+            if (m.matchId) matchedIdSet.add(Number(m.matchId));
           });
         } catch (e) {}
       }
@@ -455,12 +455,13 @@ export default function Matching() {
         try {
           const parsed = JSON.parse(localMatches);
           parsed.forEach((m: any) => {
-            if (m.matchId) matchedIds.push(Number(m.matchId));
+            if (m.matchId) matchedIdSet.add(Number(m.matchId));
           });
         } catch (e) {}
       }
       
-      console.log("[DUEL] Already matched profile IDs:", matchedIds);
+      const matchedIds = Array.from(matchedIdSet);
+      console.log("[DUEL] Already matched profile IDs (unique):", matchedIds);
       return matchedIds;
     };
     
@@ -469,13 +470,28 @@ export default function Matching() {
     setProcessedIds(allExcluded);
     
     const initProfiles = async () => {
+      console.log("[DUEL] Initializing profiles...");
       const profiles = await loadProfilesFromFirestore();
+      console.log("[DUEL] Total profiles loaded:", profiles.length);
+      profiles.forEach(p => console.log(`[DUEL] Profile: ${p.name} (ID: ${p.id}, Gender: ${p.gender})`));
+      
       const matchedIdSet = new Set(matchedIds);
       const unmatchedProfiles = profiles.filter(p => !matchedIdSet.has(p.id));
+      console.log("[DUEL] After excluding matched:", unmatchedProfiles.length);
+      
       const filteredProfiles = filterProfilesByPreferences(unmatchedProfiles, loadedProfile);
-      console.log("[DUEL] Filtered profiles (excluding matched):", filteredProfiles.length);
+      console.log("[DUEL] After filtering by preferences:", filteredProfiles.length);
+      
       setAvailableProfiles(filteredProfiles);
       setIsLoading(false);
+      
+      if (filteredProfiles.length < 2) {
+        toast({
+          title: "No duels available",
+          description: "Try adjusting your preferences or check back later for new profiles!",
+          variant: "destructive"
+        });
+      }
     };
     
     initProfiles();
@@ -834,15 +850,58 @@ export default function Matching() {
     });
   };
 
-  const handleRefresh = () => {
-    console.log("[DUEL] Manual refresh");
+  const handleRefresh = async () => {
+    console.log("[DUEL] Manual refresh - reloading all profiles");
+    setIsLoading(true);
+    
+    const profiles = await loadProfilesFromFirestore();
+    console.log("[DUEL] Refresh: loaded", profiles.length, "profiles");
+    profiles.forEach(p => console.log(`[DUEL] Refresh Profile: ${p.name} (ID: ${p.id}, Gender: ${p.gender})`));
+    
+    const matchedIds = new Set<number>();
+    const mutualMatches = localStorage.getItem("mutual_matches");
+    if (mutualMatches) {
+      try {
+        JSON.parse(mutualMatches).forEach((m: any) => {
+          if (m.matchId) matchedIds.add(Number(m.matchId));
+        });
+      } catch (e) {}
+    }
+    
+    const unmatchedProfiles = profiles.filter(p => !matchedIds.has(p.id));
+    const filteredProfiles = filterProfilesByPreferences(unmatchedProfiles, userProfile);
+    console.log("[DUEL] Refresh: filtered to", filteredProfiles.length, "profiles");
+    
+    setAvailableProfiles(filteredProfiles);
     setProcessedIds(new Set());
     localStorage.setItem("processed_profiles", "[]");
-    loadNextPair();
+    setDuelPair(null);
+    setIsLoading(false);
+    
+    if (filteredProfiles.length < 2) {
+      toast({
+        title: "No duels available",
+        description: "Try adjusting your preferences or check back later!",
+        variant: "destructive"
+      });
+    } else {
+      toast({
+        title: "Profiles Loaded",
+        description: `Found ${filteredProfiles.length} potential matches!`,
+      });
+    }
+  };
+  
+  const handleClearMatches = () => {
+    console.log("[DUEL] Clearing all matches for debugging");
+    localStorage.removeItem("mutual_matches");
+    localStorage.removeItem("local_matches");
+    localStorage.setItem("processed_profiles", "[]");
     toast({
-      title: "Refreshed",
-      description: "New profiles loaded!",
+      title: "Matches Cleared",
+      description: "All match data has been reset",
     });
+    handleRefresh();
   };
 
   if (isLoading) {
@@ -969,14 +1028,29 @@ export default function Matching() {
             </div>
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center h-full text-center">
+          <div className="flex flex-col items-center justify-center h-full text-center py-8">
             <Sparkles className="h-16 w-16 text-muted-foreground mb-4" />
-            <h2 className="text-xl font-bold mb-2">Loading Profiles...</h2>
-            <p className="text-muted-foreground mb-4">Finding your next duel</p>
-            <Button onClick={handleRefresh} data-testid="button-load-profiles">
-              <RefreshCw className="h-4 w-4 mr-2" />
-              Load Profiles
-            </Button>
+            <h2 className="text-xl font-bold mb-2">
+              {availableProfiles.length < 2 ? "No Duels Available" : "Loading Profiles..."}
+            </h2>
+            <p className="text-muted-foreground mb-6 max-w-sm">
+              {availableProfiles.length < 2 
+                ? "You've seen all available profiles or your preferences are too narrow. Try adjusting them!" 
+                : "Finding your next duel pair..."}
+            </p>
+            <div className="flex flex-col gap-3">
+              <Button onClick={handleRefresh} data-testid="button-load-profiles">
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Load Profiles
+              </Button>
+              <Button variant="outline" onClick={() => setLocation("/profile")} data-testid="button-adjust-prefs">
+                <User className="h-4 w-4 mr-2" />
+                Adjust Preferences
+              </Button>
+              <Button variant="ghost" size="sm" onClick={handleClearMatches} data-testid="button-clear-matches">
+                Reset Match History
+              </Button>
+            </div>
           </div>
         )}
       </main>
