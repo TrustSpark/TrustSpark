@@ -118,77 +118,80 @@ export default function Onboarding() {
   };
 
   const onSubmit = async (data: FormData) => {
-    console.log("=== FINISH PROFILE CLICKED ===");
-    console.log("Form data:", data);
+    console.log("[FINISH_PROFILE] ========================================");
+    console.log("[FINISH_PROFILE] Step 1: Finish Profile button clicked");
+    console.log("[FINISH_PROFILE] Form data received:", JSON.stringify(data, null, 2));
     
+    console.log("[FINISH_PROFILE] Step 2: Validating gender preferences...");
     if (!validateStep4()) {
-      console.log("Validation failed: No gender preference selected");
+      console.log("[FINISH_PROFILE] FAILED: No gender preference selected");
       return;
     }
+    console.log("[FINISH_PROFILE] Validation passed");
     
-    console.log("Saving...");
     setIsSubmitting(true);
+    let saveSuccess = false;
+    let userId: string | null = null;
 
+    const profileData = {
+      age: data.age,
+      location: data.location,
+      bio: data.bio || "",
+      interests: data.interests,
+      values: data.values,
+      avatarUrl: data.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${Date.now()}`,
+      genderPreference: data.genderPreference || ["all"],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    console.log("[FINISH_PROFILE] Step 3: Profile data prepared:", JSON.stringify(profileData, null, 2));
+
+    console.log("[FINISH_PROFILE] Step 4: Checking Firebase auth...");
     try {
       let user = auth.currentUser;
-      console.log("Current Firebase user:", user?.uid || "none");
+      console.log("[FINISH_PROFILE] Current user:", user?.uid || "none");
 
       if (!user) {
-        console.log("No user found, attempting anonymous sign-in...");
-        try {
-          const userCredential = await signInAnonymously(auth);
-          user = userCredential.user;
-          console.log("Anonymous sign-in successful! UID:", user.uid);
-        } catch (authError) {
-          console.error("Anonymous sign-in failed:", authError);
-          throw authError;
-        }
+        console.log("[FINISH_PROFILE] Step 4a: No user, attempting anonymous sign-in...");
+        const userCredential = await signInAnonymously(auth);
+        user = userCredential.user;
+        console.log("[FINISH_PROFILE] Anonymous sign-in SUCCESS, UID:", user.uid);
       }
 
-      console.log("Saving profile to Firestore...");
-      const profileData = {
-        age: data.age,
-        location: data.location,
-        bio: data.bio || "",
-        interests: data.interests,
-        values: data.values,
-        avatarUrl: data.avatarUrl || "",
-        genderPreference: data.genderPreference || ["all"],
-        updatedAt: new Date().toISOString(),
-        createdAt: new Date().toISOString()
-      };
+      userId = user.uid;
+      localStorage.setItem("temp_user_id", userId);
+      console.log("[FINISH_PROFILE] User ID stored:", userId);
 
-      await setDoc(doc(db, "profiles", user.uid), profileData);
-      console.log("Profile saved to Firestore successfully!");
-      
-      console.log("Redirecting...");
-      setLocation("/matching");
-    } catch (err: any) {
-      console.error("=== SAVE FAILED ===");
-      console.error("Error:", err?.message || err);
-
-      console.log("Using localStorage fallback...");
-      try {
-        const fallbackData = {
-          age: data.age,
-          location: data.location,
-          bio: data.bio || "",
-          interests: data.interests,
-          values: data.values,
-          avatarUrl: data.avatarUrl || "",
-          genderPreference: data.genderPreference || ["all"],
-        };
-        localStorage.setItem("temp_profile", JSON.stringify(fallbackData));
-        console.log("Profile saved to localStorage successfully");
-      } catch (storageErr) {
-        console.error("localStorage save also failed:", storageErr);
-      }
-
-      console.log("Redirecting...");
-      setLocation("/matching");
-    } finally {
-      setIsSubmitting(false);
+      console.log("[FINISH_PROFILE] Step 5: Saving to Firestore...");
+      await setDoc(doc(db, "profiles", userId), profileData);
+      console.log("[FINISH_PROFILE] Firestore save SUCCESS");
+      saveSuccess = true;
+    } catch (firestoreErr: any) {
+      console.error("[FINISH_PROFILE] Firestore save FAILED:", firestoreErr?.message || firestoreErr);
     }
+
+    console.log("[FINISH_PROFILE] Step 6: Saving to localStorage (backup)...");
+    try {
+      localStorage.setItem("temp_profile", JSON.stringify(profileData));
+      console.log("[FINISH_PROFILE] localStorage save SUCCESS");
+      if (!saveSuccess) {
+        saveSuccess = true;
+      }
+    } catch (localErr: any) {
+      console.error("[FINISH_PROFILE] localStorage save FAILED:", localErr?.message || localErr);
+    }
+
+    setIsSubmitting(false);
+
+    console.log("[FINISH_PROFILE] Step 7: Checking save result...");
+    if (saveSuccess) {
+      console.log("[FINISH_PROFILE] Save successful, redirecting to /matching");
+      setLocation("/matching");
+    } else {
+      console.error("[FINISH_PROFILE] CRITICAL: Both Firestore and localStorage failed!");
+      alert("Failed to save profile. Please try again.");
+    }
+    console.log("[FINISH_PROFILE] ========================================");
   };
 
   const nextStep = (e: MouseEvent<HTMLButtonElement>) => {
