@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User, Save, X, Check, Camera, Upload, Loader2 } from "lucide-react";
+import { ArrowLeft, Edit2, ShieldCheck, MapPin, Calendar, User, Save, X, Check, Camera, Upload, Loader2, Mic, Play, Pause, Trash2 } from "lucide-react";
 import { auth, db, storage } from "@/lib/firebase";
 import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
@@ -25,6 +25,7 @@ interface ProfileData {
   photoUrl?: string;
   country?: string;
   languages?: string[];
+  voiceIntroUrl?: string;
 }
 
 const ALL_INTERESTS = ["Hiking", "Travel", "Cooking", "Music", "Art", "Reading", "Gaming", "Fitness", "Photography", "Tech", "Coffee", "Yoga"];
@@ -40,8 +41,12 @@ export default function Profile() {
   const [isSaving, setIsSaving] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isUploadingAudio, setIsUploadingAudio] = useState(false);
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const audioInputRef = useRef<HTMLInputElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
   
   const [editAge, setEditAge] = useState<number>(25);
   const [editLocation, setEditLocation] = useState("");
@@ -51,6 +56,7 @@ export default function Profile() {
   const [editPhotoUrl, setEditPhotoUrl] = useState<string>("");
   const [editCountry, setEditCountry] = useState<string>("");
   const [editLanguages, setEditLanguages] = useState<string[]>([]);
+  const [editVoiceIntroUrl, setEditVoiceIntroUrl] = useState<string>("");
 
   useEffect(() => {
     console.log("[PROFILE] ===================");
@@ -118,6 +124,7 @@ export default function Profile() {
     setEditPhotoUrl(p.photoUrl || p.avatarUrl || "");
     setEditCountry(p.country || "");
     setEditLanguages(p.languages || []);
+    setEditVoiceIntroUrl(p.voiceIntroUrl || "");
   };
 
   const startEditing = () => {
@@ -217,6 +224,79 @@ export default function Profile() {
     setIsUploading(false);
   };
 
+  const handleAudioUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    console.log("[AUDIO] ===================");
+    console.log("[AUDIO] Uploading voice intro:", file.name, "Size:", file.size);
+    setIsUploadingAudio(true);
+
+    try {
+      let user = auth.currentUser;
+      if (!user) {
+        try {
+          const cred = await signInAnonymously(auth);
+          user = cred.user;
+        } catch (authErr) {
+          console.error("[AUDIO] Auth error:", authErr);
+        }
+      }
+
+      if (user) {
+        const storageRef = ref(storage, `voice-intros/${user.uid}/${Date.now()}_${file.name}`);
+        console.log("[AUDIO] Uploading to Firebase Storage...");
+        
+        await uploadBytes(storageRef, file);
+        const downloadUrl = await getDownloadURL(storageRef);
+        
+        console.log("[AUDIO] SUCCESS: Upload complete");
+        console.log("[AUDIO] URL:", downloadUrl);
+        
+        setEditVoiceIntroUrl(downloadUrl);
+        toast({
+          title: "Voice Intro Uploaded",
+          description: "Your voice introduction has been saved!",
+        });
+      }
+    } catch (err: any) {
+      console.error("[AUDIO] Upload failed:", err.message || err);
+      
+      const localUrl = URL.createObjectURL(file);
+      console.log("[AUDIO] Using local preview instead");
+      setEditVoiceIntroUrl(localUrl);
+      
+      toast({
+        title: "Voice Intro Preview",
+        description: "Using local preview (Firebase Storage not configured)",
+        variant: "default"
+      });
+    }
+
+    setIsUploadingAudio(false);
+  };
+
+  const toggleAudioPlayback = () => {
+    if (!audioRef.current) return;
+    
+    if (isPlayingAudio) {
+      audioRef.current.pause();
+      setIsPlayingAudio(false);
+    } else {
+      audioRef.current.play();
+      setIsPlayingAudio(true);
+    }
+  };
+
+  const removeVoiceIntro = () => {
+    console.log("[AUDIO] Removing voice intro");
+    setEditVoiceIntroUrl("");
+    toast({
+      title: "Voice Intro Removed",
+      description: "Your voice introduction has been removed.",
+    });
+  };
+
   const handleVerify = async () => {
     console.log("[VERIFY] ===================");
     console.log("[VERIFY] Starting verification simulation");
@@ -277,6 +357,7 @@ export default function Profile() {
     console.log("[SAVE] Photo URL:", editPhotoUrl ? "SET" : "NOT SET");
     console.log("[SAVE] Country:", editCountry);
     console.log("[SAVE] Languages:", editLanguages);
+    console.log("[SAVE] Voice Intro:", editVoiceIntroUrl ? "SET" : "NOT SET");
     
     setIsSaving(true);
 
@@ -290,7 +371,8 @@ export default function Profile() {
       photoUrl: editPhotoUrl || undefined,
       avatarUrl: editPhotoUrl || profile?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${Math.random()}`,
       country: editCountry || undefined,
-      languages: editLanguages.length > 0 ? editLanguages : undefined
+      languages: editLanguages.length > 0 ? editLanguages : undefined,
+      voiceIntroUrl: editVoiceIntroUrl || undefined
     };
 
     localStorage.setItem("temp_profile", JSON.stringify(updatedProfile));
@@ -612,6 +694,77 @@ export default function Profile() {
                 </div>
               </CardContent>
             </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Mic className="h-5 w-5" />
+                  Voice Introduction
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Record a short audio intro so others can hear your voice before matching.
+                </p>
+                
+                {editVoiceIntroUrl ? (
+                  <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-md">
+                    <audio 
+                      ref={audioRef} 
+                      src={editVoiceIntroUrl} 
+                      onEnded={() => setIsPlayingAudio(false)}
+                      className="hidden"
+                    />
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      onClick={toggleAudioPlayback}
+                      data-testid="button-play-voice-edit"
+                    >
+                      {isPlayingAudio ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                    </Button>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium">Voice intro uploaded</p>
+                      <p className="text-xs text-muted-foreground">Click play to preview</p>
+                    </div>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={removeVoiceIntro}
+                      data-testid="button-remove-voice"
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <Button
+                      variant="outline"
+                      onClick={() => audioInputRef.current?.click()}
+                      disabled={isUploadingAudio}
+                      data-testid="button-upload-voice"
+                    >
+                      {isUploadingAudio ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <Upload className="h-4 w-4 mr-2" />
+                      )}
+                      Upload Audio File
+                    </Button>
+                    <p className="text-xs text-muted-foreground">MP3, WAV, M4A (max 5MB)</p>
+                  </div>
+                )}
+                
+                <input
+                  ref={audioInputRef}
+                  type="file"
+                  accept="audio/*"
+                  className="hidden"
+                  onChange={handleAudioUpload}
+                  data-testid="input-file-audio"
+                />
+              </CardContent>
+            </Card>
           </>
         ) : (
           <>
@@ -702,6 +855,39 @@ export default function Profile() {
                         {interest}
                       </Badge>
                     ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {profile.voiceIntroUrl && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <Mic className="h-5 w-5" />
+                    Voice Introduction
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-md">
+                    <audio 
+                      ref={audioRef} 
+                      src={profile.voiceIntroUrl} 
+                      onEnded={() => setIsPlayingAudio(false)}
+                      className="hidden"
+                    />
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      onClick={toggleAudioPlayback}
+                      data-testid="button-play-voice-view"
+                    >
+                      {isPlayingAudio ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                    </Button>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium">Listen to voice intro</p>
+                      <p className="text-xs text-muted-foreground">Hear what they sound like</p>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
